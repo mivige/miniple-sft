@@ -24,6 +24,7 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
 | 2026-11-27 | Conversazioni che finiscono con user | **Scartate** (e contate), non modificate | Nel campione 14/10k (~0.15%), tutte da `everyday-conversations`: perdita trascurabile; "scartiamo e contiamo, non modifichiamo" è più facile da difendere | — |
 | 2026-11-27 | Chiave della deduplica esatta | Lato prompt = system + turni user (normalizzati), si tiene la prima occorrenza | Il solo lato user unirebbe compiti diversi di smollm-rewrite (stesso testo, system diverso). I near-duplicate (C2) si cercano sul lato user ma servono solo a decidere lo split, non a scartare | — |
 | 2026-11-27 | Cluster grandi e split | Cluster con > 3 conversazioni (`MAX_EVAL_CLUSTER`) vanno **sempre in train**; dev e test si riempiono solo con cluster ≤ 3 | Un cluster grande (es. 316 indovinelli magpie) finito nel test ne occuperebbe il 16%; così dev/test restano vari e nessun quasi-duplicato attraversa gli split | — |
+| 2026-11-27 | Decontaminazione benchmark | 13-grammi su ogni messaggio contro HellaSwag/PIQA/ARC (stesse revisioni del valutatore) + GSM8K test; GSM8K train solo marcato | Regola standard ed economica; conservativa (qualche falso positivo, 32 conversazioni in tutto). IFEval e prompt set: da aggiungere quando P3 li congela | — |
 | 2026-11-27 | Dimensioni dev/test | **2,000 conversazioni ciascuno**; tutto il resto in train | Abbastanza per stime stabili della loss sui token assistente (~1.2M token con loss ciascuno, stima dal campione) senza togliere dati utili al train | — |
 | | Sottoinsieme IFEval / prompt set | *aspetto P3* (serve per la decontaminazione) | | P3 |
 
@@ -183,6 +184,37 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   Questi conteggi sono **prima** della decontaminazione (blocco E), che
   deve essere inserita **prima** dello split, così dev e test restano da
   2,000.
+- **2026-11-27** — Blocco E, decontaminazione dai benchmark (dentro
+  `check_rules`, quindi prima di dedup e split). Stessi dataset/revisioni/split
+  di `scripts/evaluate.py`: HellaSwag validation, PIQA validation, ARC-Easy e
+  ARC-Challenge test; in più GSM8K `openai/gsm8k@740312ad` (test = scartare,
+  train = solo marcare). Per ogni item: domanda/contesto + **tutte** le
+  risposte candidate; 13-grammi normalizzati, hash blake2b a 64 bit (un hash
+  a 32 bit darebbe troppi falsi allarmi con ~2M n-grammi). Una conversazione
+  è scartata se **un qualsiasi messaggio** (ogni ruolo) condivide almeno un
+  13-gramma. Verifica: una domanda ARC incollata in un messaggio user viene
+  trovata, un testo estraneo no.
+  Risultato: HellaSwag 5, PIQA 0, ARC-Easy 22, ARC-Challenge 2, GSM8K test 3
+  (totale 32; coerente col consiglio); GSM8K train marcate 2,495 (2,471 in
+  train). Tenute **472,971**: train 468,971 / dev 2,000 / test 2,000.
+  Controllo a occhio: veri casi (domanda ARC usata come prompt user, problema
+  GSM8K test "Bella bought stamps"), ma anche frasi generiche che coincidono
+  per caso (enunciato della prima legge di Newton, "if you don't have an
+  account you'll need to create one" da WikiHow) → il 13-gramma è
+  **conservativo**: toglie anche qualche falso positivo, costo trascurabile
+  (32 conversazioni).
+  Due problemi trovati e risolti:
+  1. *Crash dei processi paralleli*: su macOS i worker di `ds.map` nascono per
+     fork e chiamare `load_dataset` dentro un worker lo fa morire senza
+     messaggio. Verificato con un esperimento (caricamento nei worker → crash;
+     caricamento nel processo principale prima del map → OK). Soluzione: i
+     benchmark si caricano nel processo principale, i worker li ereditano.
+  2. *Cache vecchia*: importando il modulo da un altro script, `datasets`
+     riconosceva le funzioni solo dal nome e restituiva risultati di un run
+     precedente (0 contaminazioni invece di 32). Soluzione: `cached_map` con
+     impronta = SHA256 di `prepare_sft_data.py` + `chat_template.py` +
+     `tokenizer.json` → qualsiasi modifica al codice invalida la cache.
+     Costo: ogni modifica fa ricalcolare tutto una volta (~5 min).
 
 ---
 
