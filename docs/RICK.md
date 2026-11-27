@@ -14,11 +14,12 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
 | Data | Argomento | Decisione | Motivo | Concordata con |
 |---|---|---|---|---|
 | 2026-11-26 | Ambiente | venv `.venv/` con Python 3.12.13, `torch==2.8.0` (CPU/MPS, macOS), `requirements.txt`; freeze in `environment.txt` | `scripts/install.sh` è solo Linux+CUDA; su Mac si usa il percorso CPU di `docs/SETUP.md` | — |
-| | Allineamento maschera | *da decidere* (proposta: allineata a `ids`, P2 usa `mask[1:]`) | | P2 |
-| | Ruolo `system` | *da decidere* (proposta: unito al primo `user` con `"\n\n"`) | | tutti |
-| | Loss multi-turn | *da decidere* (proposta: su tutti i turni assistente) | | P2 |
-| | Lunghezza massima | *da decidere*: `len(ids) <= 2048` o `<= 2049`; conversazioni troppo lunghe scartate nello script dati | | P2 |
-| | Sanitization | *da decidere* (proposta: `encode_special_tokens = True` su un'istanza privata del tokenizer) | | — |
+| | Allineamento maschera | *da decidere* (proposta: allineata a `ids`, P2 usa `mask[1:]`; è la convenzione di nanochat, [F1](#fonti)) | | P2 |
+| 2026-11-27 | Ruolo `system` | Ammesso solo come primo messaggio, unito al primo `user` come `system + "\n\n" + user`; altrimenti `ValueError` | Il tokenizer non ha un token system; stessa scelta del chat template di nanochat (origine del nostro tokenizer), di Gemma 1–3 e di Llama 2 — vedi [F1–F3](#fonti) | da comunicare a tutti |
+| 2026-11-27 | Contenuto vuoto | `content` vuoto o di soli spazi → `ValueError` (lo script dati lo conta come scartato) | Una risposta vuota con loss su `<\|assistant_end\|>` insegnerebbe a fermarsi subito. **Nessun paper trovato** che lo studi: motivazione nostra | — |
+| 2026-11-27 | Loss multi-turn | v0: loss su **tutti** i turni assistente (implementata in `_build`) | Ogni risposta è un esempio buono, non sprecarla; anche nanochat supervisiona tutti i turni ([F1](#fonti)). Facile da cambiare se serve un'ablation | da comunicare a P2 |
+| 2026-11-27 | Lunghezza massima | `len(ids) <= 2048` (`MAX_LEN`, helper `fits`); le conversazioni più lunghe vengono **scartate** dallo script dati, `render` non tronca mai | Scelta conservativa: va bene sia se il trainer usa `ids[:-1]` (basterebbe ≤ 2049) sia se usa `ids` intero; si perdono al massimo le conversazioni lunghe esattamente 2049. Scartare invece di troncare: preferenza dell'issue, evita risposte tagliate a metà | da confermare con P2 come taglia le sequenze |
+| 2026-11-27 | Sanitization | `encode_special_tokens = True` su un'istanza privata del tokenizer (in `_load_tokenizer`); il contenuto non viene altrimenti modificato | Verificato che senza l'opzione `<\|assistant_end\|>` nel testo diventa l'ID 32763; con l'opzione resta testo e il round-trip è esatto. Equivale a `encode_ordinary` di nanochat ([F1](#fonti)) | — |
 | | Dataset | *da decidere* | | tutti |
 | | Dimensioni dev/test | *da decidere* | | tutti |
 | | Sottoinsieme IFEval / prompt set | *aspetto P3* (serve per la decontaminazione) | | P3 |
@@ -35,6 +36,73 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   `validate_nanochat_tokenizer` riusato, controllo dei 5 ID speciali,
   `encode_special_tokens = True` su istanza privata. Verificato: vocab 32768,
   `<|assistant_end|>` nel testo non produce più l'ID 32763.
+- **2026-11-27** — Passo 2 fatto: `_encode_text(text)`, unico punto che chiama
+  `tok.encode`; non modifica il contenuto (niente strip/lowercase). Verificato
+  round-trip esatto e nessun ID speciale su 3 stringhe di prova.
+- **2026-11-27** — Passo 3 fatto: `_validate(messages)`. Provata a mano su 2
+  casi validi (con e senza system) e 8 non validi (lista vuota, ruolo
+  sconosciuto, contenuto vuoto, due user di fila, inizio con assistant,
+  system non in testa, system da solo, chiave mancante): tutti rifiutati con
+  `ValueError`; l'input non viene modificato. Da trasformare in unit test.
+- **2026-11-27** — Scoperto che il tokenizer del corso ha anche
+  `<|python_start|>` 32764, `<|python_end|>` 32765, `<|output_start|>` 32766,
+  `<|output_end|>` 32767 (eredità di nanochat, per i tool). Non li usiamo, ma
+  anche queste stringhe vanno sanitizzate: aggiungerle al test di
+  sanitization.
+- **2026-11-27** — Passo 4 fatto: `_build(messages)` (logica comune, maschera
+  allineata a `ids`) e `render(messages)` (valida + richiede che l'ultimo
+  turno sia assistant). Verificato a mano su una conversazione a 2 turni: 29
+  token, loss solo su "It is 4." + `<|assistant_end|>` e "6." +
+  `<|assistant_end|>`; una conversazione che finisce con user viene rifiutata.
+- **2026-11-27** — Passo 5 fatto: `render_prompt(messages)` = `_build` +
+  `<|assistant_start|>`; richiede che l'ultimo turno sia user. Verificato a
+  mano (con system): il prompt è un prefisso esatto di `render` sia al primo
+  sia al secondo turno utente; una conversazione che finisce con assistant
+  viene rifiutata. Prossimo: limite di lunghezza (passo 6), poi i test.
+- **2026-11-27** — Passo 6 fatto: `fits(ids)` con `MAX_LEN = 2048`. Verificato:
+  2048 → `True`, 2049 → `False`; conversazione di 3007 token → `False`.
+  Docstring del modulo completata con tutte le convenzioni v0 (API, layout,
+  maschera, ruoli, sanitization, lunghezza). I 29 test esistenti passano
+  ancora. Prossimo: `tests/test_chat_template.py`.
+- **2026-11-27** — Test blocco 1 fatto: `tests/test_chat_template.py`, classe
+  `HandCheckedMask` con `test_single_turn` (17 token) e `test_multi_turn`
+  (29 token): sequenza attesa (token decodificato, maschera) scritta per
+  esteso e confrontata con `render`. Passano. Comando:
+  `python -m unittest tests.test_chat_template -v`.
+
+---
+
+## Fonti
+
+Lette il 2026-11-27. Non sono esperimenti che confrontano "unire" contro
+"rifiutare" il system: sono le **convenzioni** adottate da implementazioni di
+riferimento. Nessun paper trovato su questo confronto né sul filtro delle
+risposte vuote.
+
+- **F1 — nanochat** (A. Karpathy), `nanochat/tokenizer.py`, commit
+  [`92d63d4e8bb4df75c3b71618f31ddde2378b2bcd`](https://github.com/karpathy/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/nanochat/tokenizer.py),
+  funzione `render_conversation`. È il progetto da cui viene il tokenizer del
+  corso (vedi commento in `tokenizer_utils.py`) e usa gli stessi token
+  speciali. Cosa fa: unisce il system al primo user con `"\n\n"`; impone
+  l'alternanza user/assistant; maschera della stessa lunghezza di `ids` con 1
+  su contenuto assistente e `<|assistant_end|>`, 0 su `<|assistant_start|>`;
+  codifica il testo con `encode_ordinary` (stringhe speciali come testo
+  normale). **Differenza nostra:** nanochat *tronca* a 2048 token, noi
+  *scartiamo* le conversazioni troppo lunghe (preferenza dell'issue).
+- **F2 — Gemma prompt formatting**, documentazione ufficiale Google
+  ([gemma.ai/get-started/prompt-formatting](https://gemma.ai/get-started/prompt-formatting/#gemma-1-3),
+  redirect da ai.google.dev). Per Gemma 1–3: "the `system` role or a system
+  turn is not supported"; "provide system-level instructions directly within
+  the initial user prompt". Nota: **Gemma 4 ha introdotto un token system
+  dedicato**; la tendenza recente è un ruolo separato quando il tokenizer ha
+  il token, che noi non abbiamo.
+- **F3 — Llama 2 prompt format**, model card ufficiale Meta
+  ([dev.meta.ai/.../meta-llama-2](https://dev.meta.ai/llama/docs/model-cards-and-prompt-formats/meta-llama-2/)).
+  Il template mette il blocco `<<SYS>>…<</SYS>>` dentro il primo `[INST]`,
+  prima del primo messaggio utente, e non lo ripete nei turni successivi.
+  (Paper: Touvron et al., 2023, *Llama 2: Open Foundation and Fine-Tuned Chat
+  Models*, arXiv:2307.09288 — non letto direttamente, citato solo come
+  riferimento del modello.)
 
 ---
 
