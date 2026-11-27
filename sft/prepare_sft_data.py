@@ -4,17 +4,20 @@ Usage, from the repo root:  python -m sft.prepare_sft_data
 Output: data/sft/{train,dev,test}.jsonl and data/sft/manifest.json
 
 Pipeline (every step counts what it removes, per rule and per source):
-  1. scan: stream both original splits; drop a conversation at the FIRST rule that fires
-  2. dedup: exact and near duplicates          (TODO, next block)
-  3. split: train/dev/test by cluster, seed     (TODO)
-  4. write: JSONL + statistics + manifest       (TODO)
+  1. scan: stream both original splits; drop a conversation at the FIRST rule in
+     RULE_ORDER that fires (structure, length, quality, benchmark overlap)
+  2. dedup: exact duplicates removed; near duplicates clustered (not removed)
+  3. split: train/dev/test by cluster, seed
+  4. write: JSONL + statistics, re-read and verify, then manifest
 The original train/test split is NOT reused: it shares duplicates across splits.
 Two passes keep memory low (8 GB machine): the scan keeps only small per-row
 metadata; conversations are re-read from the memory-mapped dataset when written.
 """
 from collections import Counter, defaultdict
 import hashlib
+import json
 import os
+import subprocess
 from pathlib import Path
 import random
 import re
@@ -42,6 +45,9 @@ DEV_SIZE = 2_000
 TEST_SIZE = 2_000
 # Clusters larger than this always go to train, so one cluster cannot dominate dev/test.
 MAX_EVAL_CLUSTER = 3
+OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "sft"
+OUT_SPLITS = ("train", "dev", "test")
+TEMPLATE_VERSION = "v0"
 # Data variants (e.g. "generic only") are produced by listing whole sources here.
 # Main run: empty. A non-empty list is a labelled data-mixture change.
 EXCLUDED_SOURCES: tuple[str, ...] = ()
@@ -234,7 +240,7 @@ def _key_batch(batch: dict) -> dict:
     return {"prompt_key": [prompt_key(msgs) for msgs in batch["messages"]]}
 
 
-def exact_dedup(splits: dict, kept: list[dict], dropped: Counter) -> list[dict]:
+def exact_dedup(splits: dict, kept: list[dict], dropped: Counter) -> tuple[list[dict], dict]:
     """Keep the first conversation of each prompt_key group (order: original train, then test, by row)."""
     keys = {split: cached_map(ds, _key_batch, f"keys-{split}")["prompt_key"][:]
             for split, ds in splits.items()}
@@ -249,7 +255,7 @@ def exact_dedup(splits: dict, kept: list[dict], dropped: Counter) -> list[dict]:
         out.append(r)
     print(f"exact duplicates removed: {len(kept) - len(out)} "
           f"({cross} were copies across the ORIGINAL train/test split)")
-    return out
+    return out, {"removed": len(kept) - len(out), "copies_across_original_split": cross}
 
 
 # --- Near duplicates: MinHash + LSH on the user side (no removal: clusters go to one split) ---
@@ -294,7 +300,7 @@ def _find(parent: np.ndarray, i: int) -> int:
     return i
 
 
-def near_dup_clusters(splits: dict, kept: list[dict]) -> None:
+def near_dup_clusters(splits: dict, kept: list[dict]) -> dict:
     """Set r["cluster"] for every kept row: rows with estimated Jaccard >= 0.8 share a cluster."""
     sig = {split: np.asarray(cached_map(ds, _minhash_batch, f"minhash-{split}")
                              .with_format("numpy")["minhash"][:]) for split, ds in splits.items()}
@@ -324,6 +330,8 @@ def near_dup_clusters(splits: dict, kept: list[dict]) -> None:
     multi = [s for s in sizes.values() if s > 1]
     print(f"near-dup clusters (size > 1): {len(multi)}, rows in them: {sum(multi)}, "
           f"largest: {max(multi, default=1)}")
+    return {"clusters_with_more_than_one": len(multi), "conversations_in_them": sum(multi),
+            "largest_cluster": max(multi, default=1)}
 
 
 # --- Split by cluster ---
@@ -371,6 +379,151 @@ def print_split_summary(kept: list[dict]) -> None:
               f"{sum(r['n_loss'] for r in rows):>11,} loss tok | {shares}")
 
 
+# --- Block F1: write JSONL + per-split statistics ---
+def row_id(subset: str, split: str, idx: int) -> str:
+    """Stable id: <source subset>:orig_<original smol-smoltalk split>:<row index>."""
+    return f"{subset}:orig_{split}:{idx:06d}"
+
+
+def write_jsonl(splits: dict, kept: list[dict]) -> None:
+    """Pass 2: stream the original splits in order and write each kept row to its output file.
+
+    Rows keep the original dataset order inside each file (the trainer shuffles).
+    Files are written as .tmp and renamed only when complete.
+    """
+    dest = {(r["split"], r["idx"]): r for r in kept}
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = {s: OUT_DIR / f"{s}.jsonl.tmp" for s in OUT_SPLITS}
+    files = {s: p.open("w", encoding="utf-8") for s, p in tmp.items()}
+    try:
+        for split, ds in splits.items():
+            idx = 0
+            for batch in ds.iter(batch_size=1000):                 # sequential read: fast
+                for messages, subset in zip(batch["messages"], batch["source"]):
+                    r = dest.get((split, idx))
+                    if r is not None:
+                        r["n_messages"] = len(messages)
+                        r["n_assistant"] = sum(m["role"] == "assistant" for m in messages)
+                        r["has_system"] = messages[0]["role"] == "system"
+                        line = {"id": row_id(subset, split, idx), "source": f"{DATASET}@{REVISION}",
+                                "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
+                        files[r["out_split"]].write(json.dumps(line, ensure_ascii=False) + "\n")
+                    idx += 1
+    finally:
+        for f in files.values():
+            f.close()
+    for s, p in tmp.items():
+        p.replace(OUT_DIR / f"{s}.jsonl")
+
+
+def split_stats(kept: list[dict]) -> dict:
+    """Per split: conversations, turns, non-padding input tokens, assistant loss tokens, lengths."""
+    out = {}
+    for s in OUT_SPLITS:
+        rows = [r for r in kept if r["out_split"] == s]
+        lengths = np.array([r["n_tokens"] for r in rows])
+        out[s] = {
+            "conversations": len(rows),
+            "messages": sum(r["n_messages"] for r in rows),
+            "assistant_turns": sum(r["n_assistant"] for r in rows),
+            "with_system_message": sum(r["has_system"] for r in rows),
+            "input_tokens_non_padding": int(lengths.sum()),
+            "assistant_loss_tokens": sum(r["n_loss"] for r in rows),
+            "length_tokens": {"min": int(lengths.min()), "p50": int(np.percentile(lengths, 50)),
+                              "p90": int(np.percentile(lengths, 90)), "p99": int(np.percentile(lengths, 99)),
+                              "max": int(lengths.max()), "mean": round(float(lengths.mean()), 1)},
+            "by_source": dict(Counter(r["subset"] for r in rows).most_common()),
+            "gsm8k_train_overlap_tagged": sum(r["gsm8k_train"] for r in rows),
+        }
+    return out
+
+
+def file_info(path: Path) -> dict:
+    data = path.read_bytes()
+    return {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "lines": data.count(b"\n")}
+
+
+# --- Block F2: verify the written files, then write the manifest ---
+def verify_outputs(stats: dict) -> None:
+    """Re-read the JSONL files and check what the manifest promises (streamed: low memory).
+
+    - schema {id, source, messages}; line counts match the statistics;
+    - ids unique and disjoint across splits; no exact prompt duplicate across splits;
+    - every dev/test row and a 0.5% sample of train still render and fit in MAX_LEN.
+    """
+    rng = random.Random(SEED)
+    ids, keys = {}, {}
+    for s in OUT_SPLITS:
+        ids[s], keys[s], to_render = set(), set(), []
+        with (OUT_DIR / f"{s}.jsonl").open(encoding="utf-8") as f:
+            for line in f:
+                row = json.loads(line)
+                assert set(row) == {"id", "source", "messages"}, row.keys()
+                ids[s].add(row["id"])
+                keys[s].add(prompt_key(row["messages"]))
+                if s != "train" or rng.random() < 0.005:
+                    to_render.append(row["messages"])
+        assert len(ids[s]) == stats[s]["conversations"], (s, len(ids[s]))
+        for messages in to_render:
+            rendered, mask = render(messages)
+            assert fits(rendered) and sum(mask) > 0
+        print(f"verified {s}: {len(ids[s])} rows, {len(to_render)} re-rendered")
+    for a, b in (("train", "dev"), ("train", "test"), ("dev", "test")):
+        assert not ids[a] & ids[b], f"ids shared by {a}/{b}"
+        assert not keys[a] & keys[b], f"exact prompt duplicates shared by {a}/{b}"
+
+
+def git_state() -> dict:
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=OUT_DIR.parent.parent, capture_output=True, text=True).stdout.strip()
+    return {"commit": git("rev-parse", "HEAD"), "uncommitted_changes_in_sft": git("status", "--porcelain", "--", "sft").splitlines()}
+
+
+def write_manifest(splits: dict, dropped: Counter, exact: dict, near: dict, stats: dict) -> None:
+    by_rule = defaultdict(dict)
+    for (rule, subset), n in sorted(dropped.items()):
+        by_rule[rule][subset] = n
+    manifest = {
+        "created_by": "python -m sft.prepare_sft_data",
+        "source_hash_sha256": SOURCE_HASH,
+        "git": git_state(),
+        "dataset": {"name": DATASET, "revision": REVISION, "license": LICENSE,
+                    "original_rows": {s: len(ds) for s, ds in splits.items()},
+                    "note": "original train+test pooled and re-split (original split shares duplicates)"},
+        "tokenizer": {"path": "baselines/validation/tokenizer.json",
+                      "sha256": hashlib.sha256(TOKENIZER_PATH.read_bytes()).hexdigest()},
+        "chat_template": {"module": "sft/chat_template.py", "version": TEMPLATE_VERSION,
+                          "max_len_tokens": chat_template.MAX_LEN},
+        "format": {"line": {"id": "str", "source": "<dataset>@<revision>", "messages": "[{role, content}]"},
+                   "id": "<source subset>:orig_<original split>:<row index>",
+                   "messages": "as in the source; a leading system message is merged by render()"},
+        "rules": {"order": list(RULE_ORDER), "excluded_sources": list(EXCLUDED_SOURCES),
+                  "dropped_by_rule_and_source": by_rule, "dropped_total": sum(dropped.values())},
+        "dedup": {
+            "exact": {"key": "SHA1 of normalized system + user turns (with roles)", **exact},
+            "near": {"method": "MinHash + LSH on normalized user turns; clusters assigned to one split, not removed",
+                     "shingle_words": SHINGLE_WORDS, "num_perm": NUM_PERM, "bands": BANDS,
+                     "rows_per_band": ROWS_PER_BAND, "jaccard_threshold": NEAR_DUP_JACCARD, **near},
+            "normalization": "NFKC, lowercase, words [^\\W_]+",
+        },
+        "decontamination": {
+            "ngram": NGRAM, "scope": "every message, every role; item = question/context + every candidate answer",
+            "benchmarks": {n: dict(zip(("repo", "config", "split", "revision"), v)) for n, v in BENCHMARKS.items()},
+            "gsm8k_train_tagged_only": dict(zip(("repo", "config", "split", "revision"), GSM8K_TRAIN)),
+            "pending": ["IFEval subset chosen by P3", "preregistered prompt set (P3)"],
+        },
+        "split": {"seed": SEED, "dev_size": DEV_SIZE, "test_size": TEST_SIZE,
+                  "max_eval_cluster": MAX_EVAL_CLUSTER,
+                  "method": "near-dup clusters shuffled with seed; dev then test filled with clusters "
+                            "<= max_eval_cluster; everything else to train"},
+        "stats": stats,
+        "files": {f"{s}.jsonl": file_info(OUT_DIR / f"{s}.jsonl") for s in OUT_SPLITS},
+    }
+    tmp = OUT_DIR / "manifest.json.tmp"
+    tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(OUT_DIR / "manifest.json")
+
+
 def print_drops(dropped: Counter) -> None:
     by_rule = Counter()
     for (rule, _), n in dropped.items():
@@ -383,14 +536,19 @@ def print_drops(dropped: Counter) -> None:
 def main() -> None:
     splits = load_splits()
     kept, dropped = scan(splits)
-    kept = exact_dedup(splits, kept, dropped)
-    near_dup_clusters(splits, kept)
+    kept, exact = exact_dedup(splits, kept, dropped)
+    near = near_dup_clusters(splits, kept)
     assign_splits(kept)
     print(f"kept {len(kept)}, dropped {sum(dropped.values())}")
     print_drops(dropped)
     print_split_summary(kept)
     tagged = Counter((r["out_split"], r["subset"]) for r in kept if r["gsm8k_train"])
     print(f"tagged GSM8K-train overlap (kept, not dropped): {sum(tagged.values())} {tagged.most_common(3)}")
+    write_jsonl(splits, kept)
+    stats = split_stats(kept)
+    verify_outputs(stats)
+    write_manifest(splits, dropped, exact, near, stats)
+    print(f"wrote {OUT_DIR}/{{train,dev,test}}.jsonl and manifest.json")
 
 
 if __name__ == "__main__":

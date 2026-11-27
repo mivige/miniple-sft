@@ -215,6 +215,38 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
      impronta = SHA256 di `prepare_sft_data.py` + `chat_template.py` +
      `tokenizer.json` → qualsiasi modifica al codice invalida la cache.
      Costo: ogni modifica fa ricalcolare tutto una volta (~5 min).
+- **2026-11-27** — Blocco F: scrittura (`write_jsonl`, seconda passata
+  sequenziale, file `.tmp` rinominati solo a fine scrittura), statistiche
+  (`split_stats`), ricontrollo dei file scritti (`verify_outputs`: schema,
+  conteggi, id unici e disgiunti, nessun duplicato esatto di prompt tra
+  split, re-render di tutto dev/test + 0.5% del train) e
+  `data/sft/manifest.json` (fonte, revisione, licenza, hash di tokenizer e
+  codice, commit git, regole e scarti per sorgente, parametri di dedup,
+  benchmark e revisioni, split, statistiche, SHA256 dei file).
+  **Riproducibilità verificata**: due run → file identici (SHA256 uguali).
+  Tempo: ~5 min la prima volta, ~1 min con cache; picco RAM ~2 GB.
+
+### Risultato finale dei dati SFT (2026-11-27)
+
+Comando: `python -m sft.prepare_sft_data` → `data/sft/` (fuori da git).
+id = `<sorgente>:orig_<split originale>:<riga>`.
+
+| split | conversazioni | messaggi | turni assistente | con system | token di input (no padding) | token assistente con loss | lunghezza p50 / p90 / p99 / max |
+|---|---:|---:|---:|---:|---:|---:|---|
+| train | 468,971 | 2,169,044 | 1,049,717 | 69,610 | 365,830,071 | 299,016,409 | 854 / 1,310 / 1,482 / 2,048 |
+| dev | 2,000 | 9,243 | 4,470 | 303 | 1,549,556 | 1,269,051 | 843 / 1,308 / 1,444 / 1,735 |
+| test | 2,000 | 9,330 | 4,523 | 284 | 1,551,973 | 1,270,880 | 844 / 1,311 / 1,449 / 1,901 |
+
+SHA256 (prime 16 cifre; complete nel manifest): train `582ef76f5628812b`,
+dev `fbe8795cb3aa1c5a`, test `c171aaa5d39ca0ce`. Train ~1.8 GB.
+
+Scarti totali: 11,599 su 484,570 (2.4%): lunghezza 5,822, duplicati esatti
+3,166, F1 1,538, F2 734, ends_with_user 268, F4 39, benchmark 32.
+
+**Da fare prima di consegnare:** committare lo script e rilanciarlo (il
+manifest registra il commit git e, al momento, una modifica non committata
+in `sft/prepare_sft_data.py`; con la cache il rilancio dura ~1 min e i file
+restano identici). Disco: 12 GB liberi (95%).
 
 ---
 
