@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sft.chat_template import ASSISTANT_START_ID, _load_tokenizer, render
+from sft.chat_template import ASSISTANT_END_ID, ASSISTANT_START_ID, _load_tokenizer, render, render_prompt
 
 BOS, US, UE, AS, AE = "<|bos|>", "<|user_start|>", "<|user_end|>", "<|assistant_start|>", "<|assistant_end|>"
 
@@ -73,6 +73,38 @@ class ShiftAlignment(unittest.TestCase):
         self.assertEqual(len(starts), 2)
         for i in starts:
             self.assertEqual(self.x[i], ASSISTANT_START_ID)
+
+
+class EndOfTurnAndPrompt(unittest.TestCase):
+    """The model learns to stop, and generation sees exactly the training format."""
+
+    def test_assistant_end_is_a_loss_target(self):
+        ids, mask = render(MULTI)
+        ends = [j for j, t in enumerate(ids) if t == ASSISTANT_END_ID]
+        self.assertEqual(len(ends), 2)  # one per assistant turn
+        for j in ends:
+            self.assertEqual(mask[j], 1)
+        self.assertEqual(ends[-1], len(ids) - 1)  # the conversation ends on it
+
+    def test_prompt_is_exact_prefix_of_render(self):
+        with_system = [{"role": "system", "content": "Be brief."}] + MULTI
+        for conv in (MULTI, with_system):
+            ids, mask = render(conv)
+            user_turns = [k for k, m in enumerate(conv) if m["role"] == "user"]
+            for k in user_turns:  # prompt = everything up to and including this user turn
+                prompt = render_prompt(conv[: k + 1])
+                self.assertEqual(prompt[-1], ASSISTANT_START_ID)
+                self.assertEqual(ids[: len(prompt)], prompt)
+                # what follows the prompt in training is the reply, with loss
+                self.assertEqual(mask[len(prompt)], 1)
+
+    def test_render_rejects_conversation_ending_with_user(self):
+        with self.assertRaises(ValueError):
+            render(MULTI[:3])
+
+    def test_render_prompt_rejects_conversation_ending_with_assistant(self):
+        with self.assertRaises(ValueError):
+            render_prompt(MULTI)
 
 
 if __name__ == "__main__":

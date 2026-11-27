@@ -75,6 +75,12 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   = 0); i target con loss decodificati sono esattamente
   `"It is 4.<|assistant_end|>6.<|assistant_end|>"`; il primo target di ogni
   risposta ha come input `<|assistant_start|>`. 5/5 test passano.
+- **2026-11-27** — Test blocco 3 fatto: classe `EndOfTurnAndPrompt` (4 test):
+  ogni `<|assistant_end|>` ha loss (2 su 2 turni) e chiude la conversazione;
+  `render_prompt` è prefisso esatto di `render` a ogni turno utente, con e
+  senza system, finisce con `<|assistant_start|>` e il token successivo in
+  `render` ha loss; `render` rifiuta conversazioni che finiscono con user,
+  `render_prompt` quelle che finiscono con assistant. 9/9 test passano.
 
 ---
 
