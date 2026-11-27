@@ -58,13 +58,24 @@ All commands from the repo root on the submitter; jobs run on compute nodes.
 
 ### Once: environment and storage
 
+Run one line at a time and stop at the first error. If a pip install ever ran
+outside the env (`pip show torch` -> `~/.local/...`), rename
+`~/.local/lib/python3.12` first: user-site packages shadow the env's packages.
+
 ```bash
 # conda env with Python 3.12 and a Turing-compatible torch (no flash-attn / liger on Turing)
 source /etc/anaconda3/etc/profile.d/conda.sh
-conda create -n miniple python=3.12 -y && conda activate miniple
+conda create -n miniple python=3.12 -y
+conda activate miniple
+which python            # must be ~/.conda/envs/miniple/bin/python, NOT /etc/anaconda3/bin/python
 pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
 pip install -r requirements.txt
-python -c "import torch; print(torch.__version__, torch.cuda.get_arch_list())"   # must list sm_75
+python -c "import torch; print(torch.__file__)"   # must be under .conda/envs/miniple/
+
+# GPU check on a compute node (the submitter has no GPU, so there the arch list is empty)
+srun --partition=thesis --time=00:10:00 --mem=8G --cpus-per-task=2 --gres=gpu:1 \
+  bash -c 'source /etc/anaconda3/etc/profile.d/conda.sh && conda activate miniple && python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0), torch.cuda.get_arch_list())"'
+# must print True, Quadro RTX 6000 and a list containing sm_75
 
 # heavy files on /data1 (data/ and runs/ are git-ignored)
 mkdir -p /data1/$USER/miniple/{data,runs} logs

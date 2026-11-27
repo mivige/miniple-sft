@@ -22,6 +22,8 @@ conda activate "${CONDA_ENV:-miniple}"
 cd "$SLURM_SUBMIT_DIR"
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export PYTHONUNBUFFERED=1 HF_HOME=/data1/$USER/hf_cache
+export PYTHONNOUSERSITE=1  # ignore ~/.local packages that would shadow the conda env
+echo "python: $(which python)"
 git log -1 --format='commit %H' && git status --short
 
 case "$STEP" in
