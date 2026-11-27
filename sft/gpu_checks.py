@@ -74,7 +74,7 @@ def main() -> None:
             s = sft_train.masked_ce_sum(model, mb, device)
         s.backward()
         g = torch.sqrt(sum((q.grad.float() ** 2).sum() for q in model.parameters() if q.grad is not None))
-        return float(s), float(g), {n: q.grad.float().clone() for n, q in model.named_parameters()
+        return float(s.detach()), float(g), {n: q.grad.float().clone() for n, q in model.named_parameters()
                                     if n in ("token_embedding.weight", "blocks.0.attn.qkv_proj.weight")}
 
     s1, g1, gr1 = loss_and_grad([a], int(lens[a]))

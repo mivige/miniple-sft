@@ -22,6 +22,7 @@ cd "$SLURM_SUBMIT_DIR"
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK MKL_NUM_THREADS=$SLURM_CPUS_PER_TASK
 export PYTHONUNBUFFERED=1 HF_HOME=/data1/$USER/hf_cache
 export PYTHONNOUSERSITE=1  # ignore ~/.local packages that would shadow the conda env
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True  # less fragmentation (peak ~20 of 22.5 GiB)
 echo "python: $(which python)"
 git log -1 --format='commit %H' && git status --short
 DATA=${DATA_DIR:-data/sft_mock}
