@@ -296,7 +296,17 @@ Secondo giro — risultati:
 - SHA256 dei 4 file = manifest; due run → file identici;
 - tutti i test della repo passano (chat template 13, dati 11, esistenti 29).
 
-**Da fare prima di consegnare:** committare lo script e rilanciarlo (il
+**Consegna (2026-11-27):** lavoro committato direttamente su `main`
+(commit `7f5a307`, già su `origin/main`); manifest rigenerato dopo il commit
+→ registra `7f5a307` senza modifiche pendenti, file di dati identici.
+Decisione: **nessuna PR**. Il riepilogo per la squadra
+(`data/sft_explore/PR_BODY.md`: tabelle di maschera decodificate,
+statistiche, regole e conteggi, verifiche, punti aperti) va pubblicato come
+**commento sull'issue**, perché la Definition of done chiede gli esempi di
+maschera e il report dedup/decontaminazione. Per il lavoro futuro (es.
+decontaminazione IFEval): branch → PR → merge.
+
+**(Superato)** Da fare prima di consegnare: committare lo script e rilanciarlo (il
 manifest registra il commit git e, al momento, una modifica non committata
 in `sft/prepare_sft_data.py`; con la cache il rilancio dura ~1 min e i file
 restano identici). Disco: 12 GB liberi (95%).
