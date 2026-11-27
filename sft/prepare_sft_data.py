@@ -45,12 +45,13 @@ DEV_SIZE = 2_000
 TEST_SIZE = 2_000
 # Clusters larger than this always go to train, so one cluster cannot dominate dev/test.
 MAX_EVAL_CLUSTER = 3
-OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "sft"
+# Data variants (e.g. "generic only") are produced by listing whole sources here.
+# Main run: empty. A non-empty list is a labelled data-mixture change, written to its own folder.
+EXCLUDED_SOURCES: tuple[str, ...] = ()
+OUT_DIR = Path(__file__).resolve().parent.parent / "data" / (
+    "sft" if not EXCLUDED_SOURCES else "sft_without_" + "_".join(sorted(EXCLUDED_SOURCES)))
 OUT_SPLITS = ("train", "dev", "test")
 TEMPLATE_VERSION = "v0"
-# Data variants (e.g. "generic only") are produced by listing whole sources here.
-# Main run: empty. A non-empty list is a labelled data-mixture change.
-EXCLUDED_SOURCES: tuple[str, ...] = ()
 
 # Rules, in the order they are applied (a conversation is counted under the first that fires).
 RULE_ORDER = ("excluded_source", "invalid_structure", "ends_with_user", "too_long",
@@ -262,7 +263,10 @@ def exact_dedup(splits: dict, kept: list[dict], dropped: Counter) -> tuple[list[
 SHINGLE_WORDS = 5          # shingle = 5 consecutive words, never across message boundaries
 NUM_PERM = 128             # MinHash signature length
 BANDS, ROWS_PER_BAND = 16, 8
-NEAR_DUP_JACCARD = 0.8
+NEAR_DUP_JACCARD = 0.8     # definition of a near duplicate
+# Merge threshold on the MinHash ESTIMATE: below 0.8 on purpose, because the estimate has a
+# standard error of ~0.035 with 128 permutations. Over-merging only keeps more rows together.
+MERGE_ESTIMATE = 0.75
 PRIME = 4_294_967_291      # largest prime < 2**32, so hash values fit in uint32
 _rng = np.random.default_rng(SEED)
 _A = _rng.integers(1, 2**31, size=(NUM_PERM, 1), dtype=np.uint64)
@@ -281,6 +285,8 @@ def user_shingles(messages: list[dict]) -> np.ndarray:
             continue
         for i in range(len(words) - SHINGLE_WORDS + 1):
             hashes.add(zlib.crc32(" ".join(words[i:i + SHINGLE_WORDS]).encode("utf-8")))
+    if not hashes:                              # no user text at all (only in rows dropped earlier)
+        hashes.add(0)
     return np.fromiter(hashes, dtype=np.uint64)
 
 
@@ -306,24 +312,7 @@ def near_dup_clusters(splits: dict, kept: list[dict]) -> dict:
                              .with_format("numpy")["minhash"][:]) for split, ds in splits.items()}
     S = np.stack([sig[r["split"]][r["idx"]] for r in kept]).astype(np.uint32)  # (n_kept, NUM_PERM)
     del sig
-    parent = np.arange(len(kept))
-    for b in range(BANDS):
-        band = np.ascontiguousarray(S[:, b * ROWS_PER_BAND:(b + 1) * ROWS_PER_BAND])
-        row_bytes = np.dtype((np.void, band.dtype.itemsize * band.shape[1]))   # one band row = one key
-        keys = band.view(row_bytes).ravel()
-        assert len(keys) == len(kept)
-        _, inverse, counts = np.unique(keys, return_inverse=True, return_counts=True)
-        order = np.argsort(inverse, kind="stable")             # rows grouped by bucket
-        starts = np.concatenate(([0], np.cumsum(counts)[:-1]))
-        for start, count in zip(starts[counts > 1], counts[counts > 1]):   # only shared buckets
-            members = order[start:start + count]
-            # candidates: compare with the bucket's first member, merge if similar enough
-            est = (S[members[1:]] == S[members[0]]).mean(axis=1)
-            for j in members[1:][est >= NEAR_DUP_JACCARD]:
-                ra, rb = _find(parent, members[0]), _find(parent, j)
-                if ra != rb:
-                    parent[rb] = ra
-    roots = np.array([_find(parent, i) for i in range(len(kept))])
+    roots = cluster_signatures(S)
     for r, root in zip(kept, roots):
         r["cluster"] = int(root)
     sizes = Counter(roots.tolist())
@@ -332,6 +321,31 @@ def near_dup_clusters(splits: dict, kept: list[dict]) -> dict:
           f"largest: {max(multi, default=1)}")
     return {"clusters_with_more_than_one": len(multi), "conversations_in_them": sum(multi),
             "largest_cluster": max(multi, default=1)}
+
+
+def cluster_signatures(S: np.ndarray) -> np.ndarray:
+    """LSH + union-find on MinHash signatures S (n, NUM_PERM): returns a cluster root per row."""
+    parent = np.arange(len(S))
+    for b in range(BANDS):
+        band = np.ascontiguousarray(S[:, b * ROWS_PER_BAND:(b + 1) * ROWS_PER_BAND])
+        row_bytes = np.dtype((np.void, band.dtype.itemsize * band.shape[1]))   # one band row = one key
+        keys = band.view(row_bytes).ravel()
+        assert len(keys) == len(S)
+        _, inverse, counts = np.unique(keys, return_inverse=True, return_counts=True)
+        order = np.argsort(inverse, kind="stable")             # rows grouped by bucket
+        starts = np.concatenate(([0], np.cumsum(counts)[:-1]))
+        for start, count in zip(starts[counts > 1], counts[counts > 1]):   # only shared buckets
+            members = order[start:start + count]
+            # ALL pairs in the bucket (buckets are small: <= ~600 rows, ~3.7M pairs in total).
+            # Comparing only with the first member missed pairs (found by an exact-Jaccard check).
+            M = S[members]
+            est = (M[:, None, :] == M[None, :, :]).mean(axis=2)
+            ii, jj = np.nonzero(np.triu(est >= MERGE_ESTIMATE, k=1))
+            for a, b in zip(members[ii], members[jj]):
+                ra, rb = _find(parent, a), _find(parent, b)
+                if ra != rb:
+                    parent[rb] = ra
+    return np.array([_find(parent, i) for i in range(len(S))])
 
 
 # --- Split by cluster ---
@@ -439,8 +453,22 @@ def split_stats(kept: list[dict]) -> dict:
 
 
 def file_info(path: Path) -> dict:
-    data = path.read_bytes()
-    return {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data), "lines": data.count(b"\n")}
+    """SHA256, size and line count, read in 16 MB blocks (train.jsonl is ~1.8 GB)."""
+    h, size, lines = hashlib.sha256(), 0, 0
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 24), b""):
+            h.update(block)
+            size += len(block)
+            lines += block.count(b"\n")
+    return {"sha256": h.hexdigest(), "bytes": size, "lines": lines}
+
+
+def write_gsm8k_tagged(kept: list[dict]) -> Path:
+    """Ids of kept conversations sharing a 13-gram with GSM8K TRAIN (kept, only labelled)."""
+    path = OUT_DIR / "gsm8k_train_overlap_ids.txt"
+    ids = sorted(row_id(r["subset"], r["split"], r["idx"]) for r in kept if r["gsm8k_train"])
+    path.write_text("".join(i + "\n" for i in ids), encoding="utf-8")
+    return path
 
 
 # --- Block F2: verify the written files, then write the manifest ---
@@ -501,13 +529,16 @@ def write_manifest(splits: dict, dropped: Counter, exact: dict, near: dict, stat
                   "dropped_by_rule_and_source": by_rule, "dropped_total": sum(dropped.values())},
         "dedup": {
             "exact": {"key": "SHA1 of normalized system + user turns (with roles)", **exact},
-            "near": {"method": "MinHash + LSH on normalized user turns; clusters assigned to one split, not removed",
+            "near": {"method": "MinHash + LSH on normalized user turns; all pairs in each shared bucket "
+                               "compared; clusters assigned to one split, not removed",
                      "shingle_words": SHINGLE_WORDS, "num_perm": NUM_PERM, "bands": BANDS,
-                     "rows_per_band": ROWS_PER_BAND, "jaccard_threshold": NEAR_DUP_JACCARD, **near},
+                     "rows_per_band": ROWS_PER_BAND, "jaccard_threshold": NEAR_DUP_JACCARD,
+                     "merge_threshold_on_estimate": MERGE_ESTIMATE, **near},
             "normalization": "NFKC, lowercase, words [^\\W_]+",
         },
         "decontamination": {
             "ngram": NGRAM, "scope": "every message, every role; item = question/context + every candidate answer",
+            "limitation": "a benchmark text with fewer than 13 words cannot be matched on its own",
             "benchmarks": {n: dict(zip(("repo", "config", "split", "revision"), v)) for n, v in BENCHMARKS.items()},
             "gsm8k_train_tagged_only": dict(zip(("repo", "config", "split", "revision"), GSM8K_TRAIN)),
             "pending": ["IFEval subset chosen by P3", "preregistered prompt set (P3)"],
@@ -516,8 +547,16 @@ def write_manifest(splits: dict, dropped: Counter, exact: dict, near: dict, stat
                   "max_eval_cluster": MAX_EVAL_CLUSTER,
                   "method": "near-dup clusters shuffled with seed; dev then test filled with clusters "
                             "<= max_eval_cluster; everything else to train"},
+        "stats_definitions": {
+            "input_tokens_non_padding": "sum of len(ids) from render(), incl. <|bos|>, before the shift "
+                                        "(the trainer sees len(ids) - 1 inputs per conversation); no padding",
+            "assistant_loss_tokens": "sum of loss_mask: assistant content + <|assistant_end|>, every assistant turn",
+            "length_tokens": "distribution of len(ids) per conversation",
+            "messages": "messages as stored (a system message counts as one)",
+        },
         "stats": stats,
-        "files": {f"{s}.jsonl": file_info(OUT_DIR / f"{s}.jsonl") for s in OUT_SPLITS},
+        "files": {f"{s}.jsonl": file_info(OUT_DIR / f"{s}.jsonl") for s in OUT_SPLITS}
+                 | {"gsm8k_train_overlap_ids.txt": file_info(OUT_DIR / "gsm8k_train_overlap_ids.txt")},
     }
     tmp = OUT_DIR / "manifest.json.tmp"
     tmp.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -545,6 +584,7 @@ def main() -> None:
     tagged = Counter((r["out_split"], r["subset"]) for r in kept if r["gsm8k_train"])
     print(f"tagged GSM8K-train overlap (kept, not dropped): {sum(tagged.values())} {tagged.most_common(3)}")
     write_jsonl(splits, kept)
+    write_gsm8k_tagged(kept)
     stats = split_stats(kept)
     verify_outputs(stats)
     write_manifest(splits, dropped, exact, near, stats)

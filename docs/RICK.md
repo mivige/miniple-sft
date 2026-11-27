@@ -24,6 +24,7 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
 | 2026-11-27 | Conversazioni che finiscono con user | **Scartate** (e contate), non modificate | Nel campione 14/10k (~0.15%), tutte da `everyday-conversations`: perdita trascurabile; "scartiamo e contiamo, non modifichiamo" è più facile da difendere | — |
 | 2026-11-27 | Chiave della deduplica esatta | Lato prompt = system + turni user (normalizzati), si tiene la prima occorrenza | Il solo lato user unirebbe compiti diversi di smollm-rewrite (stesso testo, system diverso). I near-duplicate (C2) si cercano sul lato user ma servono solo a decidere lo split, non a scartare | — |
 | 2026-11-27 | Cluster grandi e split | Cluster con > 3 conversazioni (`MAX_EVAL_CLUSTER`) vanno **sempre in train**; dev e test si riempiono solo con cluster ≤ 3 | Un cluster grande (es. 316 indovinelli magpie) finito nel test ne occuperebbe il 16%; così dev/test restano vari e nessun quasi-duplicato attraversa gli split | — |
+| 2026-11-27 | Unione dei quasi-duplicati | Tutte le coppie di ogni bucket LSH; unione se la somiglianza stimata è ≥ 0.75 | Un controllo con Jaccard esatto ha trovato 7 quasi-duplicati sfuggiti col confronto "solo col primo"; dopo la correzione 0. Il margine sotto 0.8 copre l'errore della stima MinHash; unire di più sposta solo conversazioni in train | — |
 | 2026-11-27 | Decontaminazione benchmark | 13-grammi su ogni messaggio contro HellaSwag/PIQA/ARC (stesse revisioni del valutatore) + GSM8K test; GSM8K train solo marcato | Regola standard ed economica; conservativa (qualche falso positivo, 32 conversazioni in tutto). IFEval e prompt set: da aggiungere quando P3 li congela | — |
 | 2026-11-27 | Dimensioni dev/test | **2,000 conversazioni ciascuno**; tutto il resto in train | Abbastanza per stime stabili della loss sui token assistente (~1.2M token con loss ciascuno, stima dal campione) senza togliere dati utili al train | — |
 | | Sottoinsieme IFEval / prompt set | *aspetto P3* (serve per la decontaminazione) | | P3 |
@@ -233,15 +234,67 @@ id = `<sorgente>:orig_<split originale>:<riga>`.
 
 | split | conversazioni | messaggi | turni assistente | con system | token di input (no padding) | token assistente con loss | lunghezza p50 / p90 / p99 / max |
 |---|---:|---:|---:|---:|---:|---:|---|
-| train | 468,971 | 2,169,044 | 1,049,717 | 69,610 | 365,830,071 | 299,016,409 | 854 / 1,310 / 1,482 / 2,048 |
-| dev | 2,000 | 9,243 | 4,470 | 303 | 1,549,556 | 1,269,051 | 843 / 1,308 / 1,444 / 1,735 |
-| test | 2,000 | 9,330 | 4,523 | 284 | 1,551,973 | 1,270,880 | 844 / 1,311 / 1,449 / 1,901 |
+| train | 468,971 | 2,169,162 | 1,049,786 | 69,590 | 365,839,560 | 299,032,421 | 854 / 1,310 / 1,481 / 2,048 |
+| dev | 2,000 | 9,210 | 4,454 | 302 | 1,537,054 | 1,254,252 | 825 / 1,309 / 1,509 / 1,914 |
+| test | 2,000 | 9,245 | 4,470 | 305 | 1,554,986 | 1,269,667 | 845 / 1,306 / 1,518 / 1,763 |
 
-SHA256 (prime 16 cifre; complete nel manifest): train `582ef76f5628812b`,
-dev `fbe8795cb3aa1c5a`, test `c171aaa5d39ca0ce`. Train ~1.8 GB.
+(Valori **dopo** la correzione dei cluster del 2026-11-27, vedi "Verifica
+completa" sotto.) Token di input = somma di `len(ids)` incluso `<|bos|>`,
+prima dello shift (il trainer vede `len(ids) - 1` input per conversazione).
+
+SHA256 (prime 16 cifre; complete nel manifest): train `e71286d632a1b1e1`,
+dev `1e9cd359133fc7fd`, test `ac6c4ef12a7101c3`,
+`gsm8k_train_overlap_ids.txt` `0967b0be7710bba4`. Train ~1.8 GB.
+Near-duplicate: 3,547 cluster con più di una conversazione, 13,149
+conversazioni coinvolte, il più grande 1,886 (template smol-contraints uniti
+per transitività; finiscono tutti in train).
 
 Scarti totali: 11,599 su 484,570 (2.4%): lunghezza 5,822, duplicati esatti
 3,166, F1 1,538, F2 734, ends_with_user 268, F4 39, benchmark 32.
+
+### Verifica completa prima della consegna (2026-11-27)
+
+Rilettura di tutto `prepare_sft_data.py` + **controllo indipendente** dei
+file scritti (`data/sft_explore/independent_check.py`, metodo diverso dallo
+script: somiglianza di Jaccard **esatta** tra ogni conversazione di dev/test e
+tutto il train tramite indice invertito; duplicati del solo lato user;
+13-grammi ricalcolati sui file; token speciali, lunghezze, ultimo ruolo;
+SHA256).
+
+Primo giro — **2 problemi reali trovati**:
+1. 7 conversazioni di dev/test con Jaccard esatto ≥ 0.8 verso il train
+   (quasi-duplicati sfuggiti, es. indovinello "bat and ball").
+2. Causa: nel bucket LSH si confrontava ogni membro solo con il primo, quindi
+   coppie simili tra loro ma non al primo non venivano unite.
+
+Correzioni (una sola rigenerazione):
+- confronto di **tutte le coppie** in ogni bucket (bucket piccoli: in tutto
+  ~3.7M coppie) e unione con somiglianza **stimata ≥ 0.75**
+  (`MERGE_ESTIMATE`), margine per l'errore della stima (~±0.035 con 128
+  permutazioni); la definizione di quasi-duplicato resta 0.8;
+- variante con `EXCLUDED_SOURCES` → cartella separata
+  `data/sft_without_<...>` (prima avrebbe sovrascritto i dati principali);
+- manifest: `stats_definitions` (cosa conta ogni numero di token) e limite
+  dei 13-grammi (testi < 13 parole non confrontabili da soli);
+- MinHash non va in crash su messaggi senza testo; SHA256 letto a blocchi;
+- `gsm8k_train_overlap_ids.txt`: id delle 2,495 conversazioni marcate;
+- logica dei cluster separata in `cluster_signatures(S)` per poterla testare;
+- nuovo `tests/test_prepare_sft_data.py` (11 test su CPU, senza download):
+  normalizzazione, chiave dei duplicati con/senza system, F1/F2/F4, ordine
+  delle regole, 13-grammi in ogni ruolo, MinHash, cluster, split.
+
+Secondo giro — risultati:
+- dev/test vs train, Jaccard esatto ≥ 0.8: **0** (max 0.774); ≥ 0.5: 197,
+  quasi tutti smol-contraints che condividono le frasi-formula dei vincoli
+  (contenuto diverso; sotto la soglia definita, ma da citare nel report);
+- lato user identico tra train e dev/test: **0**; tra dev e test: **0**
+  (19 coppie identiche stanno **dentro** lo stesso split, es. stesso testo
+  con system diversi in smollm-rewrite: ammesso per scelta);
+- 13-grammi dei benchmark nei file scritti: **0**;
+- 9,053 conversazioni ricontrollate: 0 troppo lunghe, 0 che finiscono con
+  user, numero di token speciali sempre corretto, `source` corretto;
+- SHA256 dei 4 file = manifest; due run → file identici;
+- tutti i test della repo passano (chat template 13, dati 11, esistenti 29).
 
 **Da fare prima di consegnare:** committare lo script e rilanciarlo (il
 manifest registra il commit git e, al momento, una modifica non committata
