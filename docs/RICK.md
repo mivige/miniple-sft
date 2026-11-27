@@ -29,6 +29,12 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   `scripts/verify_artifacts.py --checkpoints none` e i 29 unit test.
 - **2026-11-26** — Provato il tokenizer (vedi sotto "Fatti verificati").
   Prossimo passo: scrivere i passi 1–3 del chat template e farli rivedere.
+- **2026-11-26** — Passo 1 fatto in `sft/chat_template.py`: costanti degli ID
+  speciali, `TOKENIZER_PATH` costruito da `__file__` (funziona da qualsiasi
+  cartella), `_load_tokenizer()` con `@lru_cache` (caricato una volta sola),
+  `validate_nanochat_tokenizer` riusato, controllo dei 5 ID speciali,
+  `encode_special_tokens = True` su istanza privata. Verificato: vocab 32768,
+  `<|assistant_end|>` nel testo non produce più l'ID 32763.
 
 ---
 
