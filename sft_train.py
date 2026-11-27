@@ -58,6 +58,12 @@ BASE_MANIFEST_KEY = "50b/final_l3_mix.pt"
 SIZE_BAND = (131_846_415, 161_145_617)
 FORMAT_VERSION = 1
 SUBSET_SEED = 0  # fixed train/dev subsets for pilots, independent of --seed
+# Special ids 32759-32767; the four used by the chat template are re-initialized
+# (docs/SFT_TRAINER.md, "Chat-token embeddings").
+SPECIAL_IDS = range(chat_template.BOS_ID, chat_template.BOS_ID + 9)
+CHAT_TOKEN_IDS = (chat_template.USER_START_ID, chat_template.USER_END_ID,
+                  chat_template.ASSISTANT_START_ID, chat_template.ASSISTANT_END_ID)
+CHAT_INIT_NOISE = 0.1
 
 log = logging.getLogger("sft_train")
 _STOP_SIGNAL: int | None = None
@@ -99,6 +105,10 @@ def parse_args(argv=None):
     p.add_argument("--eval-split", choices=("dev", "test"), default="dev")
     p.add_argument("--eval-output", type=Path, default=None, help="Write the --eval-only result as JSON")
 
+    p.add_argument("--chat-token-init", choices=("mean", "keep"), default="mean",
+                   help="mean: before training, set the 4 chat-token rows (ids 32760-32763) of the token "
+                        "and PLE embeddings to the mean ordinary row + small noise (they are untrained in "
+                        "the 50B checkpoint); keep: leave the base rows unchanged")
     p.add_argument("--loss-on", choices=LOSS_MODES, default="assistant",
                    help="assistant: loss_mask from render(); all: every non-padding target")
     p.add_argument("--epochs", type=int, default=1)
@@ -325,6 +335,35 @@ def build_model(state: dict, base_config: dict, args, device: torch.device) -> M
     return model.to(device)
 
 
+@torch.no_grad()
+def init_chat_tokens(model: MiniPLE, seed: int, noise: float = CHAT_INIT_NOISE) -> dict:
+    """Re-initialize the chat-token rows that pretraining never trained.
+
+    For the tied token embedding and the PLE table, each row in CHAT_TOKEN_IDS
+    becomes mean(ordinary rows) + N(0, (noise * per-dimension std)^2), where the
+    ordinary rows exclude all special ids (SPECIAL_IDS). The mean keeps the tied
+    output logit of these tokens at an average level (no softmax spike); the noise
+    makes the four tokens distinct. Nothing else in the model changes.
+    """
+    gen = torch.Generator().manual_seed(seed)
+    ids = list(CHAT_TOKEN_IDS)
+    report = {"token_ids": ids, "noise": noise, "seed": seed}
+    for name, weight in (("token_embedding", model.token_embedding.weight),
+                         ("ple_embedding", model.ple_embedding.weight)):
+        w = weight.data
+        ordinary = torch.ones(w.shape[0], dtype=torch.bool, device=w.device)
+        ordinary[list(SPECIAL_IDS)] = False
+        rows = w[ordinary].float()
+        mean, std = rows.mean(0), rows.std(0)
+        before = w[ids].float().norm(dim=1).tolist()
+        sample = torch.randn((len(ids), w.shape[1]), generator=gen).to(w.device) * std * noise
+        w[ids] = (mean + sample).to(w.dtype)
+        report[name] = {"norm_before": before, "norm_after": w[ids].float().norm(dim=1).tolist(),
+                        "mean_row_norm": float(mean.norm()),
+                        "ordinary_row_norm_mean": float(rows.norm(dim=1).mean())}
+    return report
+
+
 def parameter_inventory(model: MiniPLE) -> dict:
     params = list(model.parameters())  # tied embedding/output weight is listed once
     total = sum(p.numel() for p in params)
@@ -506,7 +545,7 @@ def eval_only(args, data_info, splits, device, dtype) -> None:
 
 def run_fingerprint(args, base_sha: str, data_info: dict, dtype: torch.dtype) -> tuple[str, dict]:
     """Everything that defines the run's numbers; resuming requires an exact match."""
-    keys = ("loss_on", "epochs", "max_train_conversations", "tokens_per_update", "pad_multiple",
+    keys = ("chat_token_init", "loss_on", "epochs", "max_train_conversations", "tokens_per_update", "pad_multiple",
             "lr", "muon_lr", "weight_decay", "beta1", "beta2", "muon_momentum", "muon_ns_steps",
             "grad_clip", "warmup_frac", "cooldown_frac", "max_steps", "eval_interval",
             "eval_conversations", "seed")
@@ -592,11 +631,16 @@ def train(args, out: Path, device, dtype, env, data_info, splits, process_start)
         if ckpt["fingerprint"] != fingerprint:
             raise RuntimeError(f"{latest} fingerprint does not match this configuration")
         base_config, base_sha = ckpt["model_config"], ckpt["base_sha256"]
+        chat_init = ckpt.get("chat_init")
         model = build_model(ckpt["model"], base_config, args, device)
     else:
         state, base_config, base_sha = load_weights(args.base_checkpoint, base_sha_expected)
         model = build_model(state, base_config, args, device)
         del state
+        chat_init = None
+        if args.chat_token_init == "mean":
+            chat_init = init_chat_tokens(model, args.seed)
+            log.info("chat-token rows re-initialized: %s", json.dumps(chat_init))
     inventory = parameter_inventory(model)
     log.info("parameters: %s", json.dumps(inventory))
     if not inventory["in_size_band"]:
@@ -689,12 +733,12 @@ def train(args, out: Path, device, dtype, env, data_info, splits, process_start)
             "format": FORMAT_VERSION, "fingerprint": fingerprint, "model": model.state_dict(),
             "model_config": base_config, "base_sha256": base_sha, "optimizer": optimizer.state_dict(),
             "scaler": scaler.state_dict(), "counters": dict(counters), "rng": rng_state(),
-            "args": vars(args),
+            "args": vars(args), "chat_init": chat_init,
         }, latest)
         log.info("saved %s at update %d (%.1fs)", latest, counters["step"], time.perf_counter() - t0)
 
     if counters["step"] == 0:
-        evaluate_dev("base")
+        evaluate_dev("start")  # base weights (+ chat-token init), before any update
 
     model.train()
     optimizer.zero_grad(set_to_none=True)
@@ -800,6 +844,7 @@ def train(args, out: Path, device, dtype, env, data_info, splits, process_start)
         "data": data_info, "chat_template": {"module": "sft/chat_template.py",
                                              "max_len": chat_template.MAX_LEN,
                                              "fingerprint": template_fingerprint()},
+        "chat_token_init": args.chat_token_init, "chat_init_report": chat_init,
         "loss_on": args.loss_on, "seed": args.seed, "schedule": sched, "counters": counters,
         "parameters": inventory, "git": git, "env": env, "truncated_by_max_steps": bool(args.max_steps),
         "normalization": "sum of CE over loss positions / loss positions of the whole update",

@@ -32,6 +32,7 @@ design value must come from a cluster run recorded in `docs/SFT_LEDGER.md`.
 | Padding | Padding is to the right of every real token, so causal attention never lets a real token see it; padding positions are never loss positions. | Tested: loss and gradients identical alone / padded / with a batchmate. |
 | Loss normalization | Update loss = Σ CE over loss positions of all microbatches / number of loss positions of the **whole update**. Each microbatch backpropagates `sum_CE / N_update`. | Every assistant token has the same weight; accumulation = one big batch (tested). Not a per-microbatch or per-conversation mean. |
 | Empty mask | An update with 0 loss positions raises `EmptyLossMaskError` before any backward; data loading rejects any conversation with an all-zero mask; a microbatch with 0 loss positions is skipped (it contributes exactly 0). | Explicit failure instead of a silent NaN or a no-op step. |
+| Chat-token embeddings | `--chat-token-init mean` (default; `keep` = untouched): before the first update, rows 32760–32763 (`user_start/end`, `assistant_start/end`) of the token embedding and of the PLE table are set to mean(ordinary rows) + N(0, (0.1 · per-dimension std)²), seeded by `--seed`. Rows before/after are logged in `train.log` and `metadata.json` (`chat_init_report`). | `sft/inspect_chat_embeddings.py` on the 50B checkpoint (job 1072464): the 8 unused special tokens have nearly identical token rows (norm ≈ 5.44 each, cosine 0.92 to the mean row; ordinary rows 3.20 ± 0.65) and PLE rows still at init norm (≈ 0.68 vs 14.08 ± 1.71); `<\|bos\|>` is trained (2.43 / 12.56). Mean init keeps their tied output logits at an average level; the noise makes the four tokens distinct. Decided by the team (P2), 2026-11-27. |
 | Loss modes | `--loss-on assistant` (default) or `all` (every non-padding target, prompts included). Dev loss is **always** assistant-token loss, so the two modes are compared on the same metric. | Available for the response-only vs all-token ablation, if that is the one chosen. |
 | Optimizer | `MuonAdamW` from `muon.py`: Muon for hidden matrices (`--muon-lr`), AdamW for embeddings, norms, sinks (`--lr`). Defaults 8e-5 / 6e-5 (0.1× pretraining peaks), Muon weight decay 0, β = (0.9, 0.95), clip 1.0. | Same parameter groups as pretraining; LR to be chosen by pilots on dev. |
 | Schedule | `train.wsd_lr`: linear warmup (`--warmup-frac`, default 2% of updates) → constant → linear decay to 0 over the last `--cooldown-frac` (default 30%). Saved in `config.json` and the checkpoints. | Fresh schedule; fractions make pilots of different length comparable. |
@@ -65,11 +66,16 @@ outside the env (`pip show torch` -> `~/.local/...`), rename
 ```bash
 # conda env with Python 3.12 and a Turing-compatible torch (no flash-attn / liger on Turing)
 source /etc/anaconda3/etc/profile.d/conda.sh
+# the system config points conda's package cache to /home/guest/conda_pkgs (not writable):
+mkdir -p /data1/$USER/conda/pkgs $HOME/.conda/envs
+conda config --add pkgs_dirs /data1/$USER/conda/pkgs
+conda config --add envs_dirs $HOME/.conda/envs
 conda create -n miniple python=3.12 -y
 conda activate miniple
 which python            # must be ~/.conda/envs/miniple/bin/python, NOT /etc/anaconda3/bin/python
-pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
-pip install -r requirements.txt
+export PYTHONNOUSERSITE=1   # same as the jobs: ignore ~/.local
+python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
 python -c "import torch; print(torch.__file__)"   # must be under .conda/envs/miniple/
 
 # GPU check on a compute node (the submitter has no GPU, so there the arch list is empty)

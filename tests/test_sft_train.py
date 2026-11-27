@@ -266,6 +266,35 @@ class Overfit(unittest.TestCase):
         self.assertLess(losses[-1], 0.05)
 
 
+class ChatTokenInit(unittest.TestCase):
+    def test_only_chat_rows_change_and_become_distinct_mean_rows(self):
+        model = tiny_model()
+        before = copy.deepcopy(model.state_dict())
+        ids = list(sft_train.CHAT_TOKEN_IDS)
+        self.assertEqual(ids, [32760, 32761, 32762, 32763])
+        report = sft_train.init_chat_tokens(model, seed=1337)
+        after = model.state_dict()
+        for name, value in after.items():
+            if name in ("token_embedding.weight", "ple_embedding.weight"):
+                changed = (value != before[name]).any(dim=1).nonzero().flatten().tolist()
+                self.assertEqual(changed, ids, name)
+                ordinary = torch.ones(value.shape[0], dtype=torch.bool)
+                ordinary[list(sft_train.SPECIAL_IDS)] = False
+                mean, std = before[name][ordinary].mean(0), before[name][ordinary].std(0)
+                noise_norm = float((std * sft_train.CHAT_INIT_NOISE).norm())
+                rows = value[ids]
+                for r in rows:  # close to the mean ordinary row
+                    self.assertLess(float((r - mean).norm()), 2 * noise_norm)
+                self.assertEqual(len({tuple(r.tolist()) for r in rows}), 4)  # distinct
+            else:
+                self.assertTrue(torch.equal(value, before[name]), name)
+        self.assertEqual(report["token_ids"], ids)
+        # Deterministic given the seed
+        other = tiny_model()
+        sft_train.init_chat_tokens(other, seed=1337)
+        self.assertTrue(torch.equal(other.token_embedding.weight, model.token_embedding.weight))
+
+
 class ParameterInventory(unittest.TestCase):
     def test_full_model_inventory(self):
         inv = sft_train.parameter_inventory(MiniPLE(MiniPLEConfig()))
