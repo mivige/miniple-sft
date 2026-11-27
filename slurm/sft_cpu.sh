@@ -4,6 +4,7 @@
 #   STEP=tests     repo checks + all unit tests (incl. tests/test_sft_train.py)
 #   STEP=mock      build data/sft_mock and its token cache
 #   STEP=data      P1's real data (python -m sft.prepare_sft_data) + token cache
+#   STEP=variant   treatment B data: data/sft_no_smol-contraints (train filtered, dev/test identical)
 #   STEP=cache     token cache only for DATA_DIR (default data/sft)
 #   STEP=embed     inspect chat-token embeddings of the 50B checkpoint
 #SBATCH --job-name=sft_cpu
@@ -38,6 +39,10 @@ case "$STEP" in
   data)
     python -m sft.prepare_sft_data
     python -u sft_train.py --data-dir data/sft --prepare-cache-only ;;
+  variant)
+    # treatment B: train without smol-contraints, dev/test byte-identical to data/sft
+    python -m sft.make_train_variant --src data/sft --exclude-source smol-contraints
+    python -u sft_train.py --data-dir data/sft_no_smol-contraints --prepare-cache-only ;;
   cache)
     python -u sft_train.py --data-dir "${DATA_DIR:-data/sft}" --prepare-cache-only ;;
   embed)
