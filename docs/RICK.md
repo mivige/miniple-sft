@@ -226,6 +226,11 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   benchmark e revisioni, split, statistiche, SHA256 dei file).
   **Riproducibilità verificata**: due run → file identici (SHA256 uguali).
   Tempo: ~5 min la prima volta, ~1 min con cache; picco RAM ~2 GB.
+- **2026-11-27** — Verifica completa (bug dei quasi-duplicati trovato e
+  corretto, 11 test nuovi), commit `7f5a307` su `main`, manifest rigenerato,
+  niente PR (riepilogo da pubblicare come commento sull'issue), messaggio di
+  consegna mandato a P2 e P3. Dettagli nella sezione "Risultato finale dei
+  dati SFT".
 
 ### Risultato finale dei dati SFT (2026-11-27)
 
@@ -305,6 +310,52 @@ statistiche, regole e conteggi, verifiche, punti aperti) va pubblicato come
 **commento sull'issue**, perché la Definition of done chiede gli esempi di
 maschera e il report dedup/decontaminazione. Per il lavoro futuro (es.
 decontaminazione IFEval): branch → PR → merge.
+
+**Messaggio di consegna a P2 e P3 (2026-11-27):**
+
+> Ciao! La mia parte (P1) è pronta, potete iniziare.
+>
+> **Cosa ho fatto:** il chat template condiviso e i dati SFT. Il dataset è
+> smol-smoltalk, filtrato (lunghezza, lingua, risposte troncate o rotte),
+> deduplicato, decontaminato da HellaSwag, PIQA e ARC, e diviso in
+> train/dev/test senza quasi-duplicati tra gli split. È tutto su `main`, con
+> 24 test che passano.
+>
+> **Dati:** train 468.971 conversazioni, dev 2.000, test 2.000. Il train ha
+> circa 366M token di input, di cui circa 299M con loss. I file non sono su
+> git. Per generarli (circa 5 minuti): `python -m sft.prepare_sft_data`.
+> Escono in `data/sft/`: `train.jsonl`, `dev.jsonl`, `test.jsonl` e
+> `manifest.json`. Controllate che gli SHA256 coincidano con quelli del
+> manifest; se preferite vi passo direttamente i file.
+>
+> **Come si usa il template:** `ids, loss_mask = render(messages)` per il
+> training; `prompt = render_prompt(messages)` per la generazione (finisce
+> con `<|assistant_start|>`).
+>
+> **P2:**
+> - La maschera è lunga come `ids`. Con `x = ids[:-1]` e `y = ids[1:]`, per
+>   `y` usa `mask[1:]`.
+> - Le conversazioni sono tutte ≤ 2048 token. Dimmi se nel trainer tagli
+>   `ids[:-1]` o `ids` intero.
+> - Le posizioni di padding devono avere maschera 0.
+> - Packing o padding? Cambia molto il costo di un'epoca: circa 365M
+>   posizioni con il packing, circa 929M con il padding a 2048.
+>
+> **P3:**
+> - Per generare usa `render_prompt` e fermati su `<|assistant_end|>`
+>   (id 32763).
+> - **Mi servono il sottoinsieme di IFEval e il prompt set, appena li
+>   congelate:** devo toglierli dal train.
+> - Da decidere insieme: il dataset contiene `smol-contraints` (7.5%),
+>   costruito apposta in stile IFEval. La mia proposta è tenerlo e fare
+>   un'ablation senza.
+>
+> I dettagli (regole, conteggi, verifiche) sono in `docs/RICK.md` e nel
+> commento sull'issue. Ditemi se qualcosa non torna!
+
+**In attesa di risposta:**
+- **P2:** conferma di `mask[1:]`; taglio `ids[:-1]` o `ids`; packing o padding.
+- **P3:** subset IFEval e prompt set congelati; decisione su `smol-contraints`.
 
 **(Superato)** Da fare prima di consegnare: committare lo script e rilanciarlo (il
 manifest registra il commit git e, al momento, una modifica non committata
