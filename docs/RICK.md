@@ -20,9 +20,11 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
 | 2026-11-27 | Loss multi-turn | v0: loss su **tutti** i turni assistente (implementata in `_build`) | Ogni risposta è un esempio buono, non sprecarla; anche nanochat supervisiona tutti i turni ([F1](#fonti)). Facile da cambiare se serve un'ablation | da comunicare a P2 |
 | 2026-11-27 | Lunghezza massima | `len(ids) <= 2048` (`MAX_LEN`, helper `fits`); le conversazioni più lunghe vengono **scartate** dallo script dati, `render` non tronca mai | Scelta conservativa: va bene sia se il trainer usa `ids[:-1]` (basterebbe ≤ 2049) sia se usa `ids` intero; si perdono al massimo le conversazioni lunghe esattamente 2049. Scartare invece di troncare: preferenza dell'issue, evita risposte tagliate a metà | da confermare con P2 come taglia le sequenze |
 | 2026-11-27 | Sanitization | `encode_special_tokens = True` su un'istanza privata del tokenizer (in `_load_tokenizer`); il contenuto non viene altrimenti modificato | Verificato che senza l'opzione `<\|assistant_end\|>` nel testo diventa l'ID 32763; con l'opzione resta testo e il round-trip è esatto. Equivale a `encode_ordinary` di nanochat ([F1](#fonti)) | — |
-| | Dataset | *proposta (2026-11-27)*: `HuggingFaceTB/smol-smoltalk` @ `f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc` — vedi [Confronto dataset](#confronto-dataset-sft-2026-11-27) | Costruito per modelli < 1B (SmolLM2-135M/360M), usato da nanochat per la SFT, Apache-2.0, inglese. Da discutere: componente `smol-contraints` simile a IFEval | tutti (+ P3 per IFEval) |
+| 2026-11-27 | Dataset | **`HuggingFaceTB/smol-smoltalk` @ `f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc`** — vedi [Confronto dataset](#confronto-dataset-sft-2026-11-27) | Costruito per modelli < 1B (SmolLM2-135M/360M), usato da nanochat per la SFT, Apache-2.0, inglese. Resta aperto il trattamento di `smol-contraints` (simile a IFEval) | **confermato dalla squadra** |
 | 2026-11-27 | Conversazioni che finiscono con user | **Scartate** (e contate), non modificate | Nel campione 14/10k (~0.15%), tutte da `everyday-conversations`: perdita trascurabile; "scartiamo e contiamo, non modifichiamo" è più facile da difendere | — |
-| | Dimensioni dev/test | *da decidere* | | tutti |
+| 2026-11-27 | Chiave della deduplica esatta | Lato prompt = system + turni user (normalizzati), si tiene la prima occorrenza | Il solo lato user unirebbe compiti diversi di smollm-rewrite (stesso testo, system diverso). I near-duplicate (C2) si cercano sul lato user ma servono solo a decidere lo split, non a scartare | — |
+| 2026-11-27 | Cluster grandi e split | Cluster con > 3 conversazioni (`MAX_EVAL_CLUSTER`) vanno **sempre in train**; dev e test si riempiono solo con cluster ≤ 3 | Un cluster grande (es. 316 indovinelli magpie) finito nel test ne occuperebbe il 16%; così dev/test restano vari e nessun quasi-duplicato attraversa gli split | — |
+| 2026-11-27 | Dimensioni dev/test | **2,000 conversazioni ciascuno**; tutto il resto in train | Abbastanza per stime stabili della loss sui token assistente (~1.2M token con loss ciascuno, stima dal campione) senza togliere dati utili al train | — |
 | | Sottoinsieme IFEval / prompt set | *aspetto P3* (serve per la decontaminazione) | | P3 |
 
 ## Log di lavoro
@@ -110,6 +112,77 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   `data/sft_explore/examples.md`). Consiglio di 3 agenti (qualità,
   capacità, integrità) sulle regole automatiche: sintesi nella sezione
   "Consiglio dati"; script copiati in `data/sft_explore/council/`.
+- **2026-11-27** — Squadra conferma smol-smoltalk; dev/test = 2,000 ciascuno.
+- **2026-11-27** — `sft/prepare_sft_data.py` blocco A (caricamento di
+  entrambi gli split originali + filtri di struttura e lunghezza, conteggi
+  per regola e sorgente). Primo run sul dataset **intero** (484,570 righe):
+  tenute 478,480; scartate 6,090 = `too_long` 5,822 (longalign 3,734,
+  summarize-5k 1,491, summarize-20k 313) + `ends_with_user` 268 (tutte
+  everyday-conversations). Tempo ~7 min, picco RAM 1.9 GB (Mac 8 GB).
+- **2026-11-27** — Discussione col prof: possibile variante "solo
+  conversazione generica" (senza codice/matematica). Decisione: run
+  principale invariato; eventuale variante come split separato con il suo
+  manifest, prodotta dallo stesso script tramite `EXCLUDED_SOURCES` (v1 =
+  senza `self-oss-instruct`; togliere codice/matematica dentro magpie solo
+  con un rilevatore validato a mano). "Solo matematica" sconsigliato (dataset
+  diverso, valutazione di P3 diversa, rischio alto a 146M). Quale ablation
+  fare: **da decidere in squadra**.
+- **2026-11-27** — Blocco B: regole di qualità F1 (solo summarize-20k), F2,
+  F4 riportate dallo script del consiglio; `EXCLUDED_SOURCES` (vuoto);
+  `RULE_ORDER` documentato; scansione parallela con `ds.map` (8 processi) e
+  cache di `datasets`. Run sul dataset intero: tenute **476,169**, scartate
+  8,401 = ends_with_user 268, too_long 5,822 (identici al blocco A →
+  parallelo = sequenziale), **F1 1,538** (tutte summarize-20k), **F2 734**
+  (openhermes 655), **F4 39** (summarize-5k 36). Tempo 162 s, poi 14 s con
+  cache. Numeri coerenti con le stime del campione.
+- **2026-11-27** — Blocco C1, deduplica esatta. Chiave = SHA1 del lato
+  prompt normalizzato (**system + turni user**, con i ruoli; NFKC, minuscolo,
+  solo parole `[^\W_]+`). Il system è incluso apposta: in smollm-rewrite lo
+  stesso testo user con system diversi è un compito diverso. Si tiene la
+  prima occorrenza (train originale, poi test, per riga). Risultato:
+  **3,166 rimosse** (smol-contraints 2,833, openhermes 213, magpie 115); 239
+  erano copie a cavallo dello split originale. Tenute **473,003**. Controllo
+  a occhio di 3 gruppi a caso: prompt identico, risposte diverse (più
+  campioni dello stesso prompt); il gruppo più grande ha 146 copie.
+- **2026-11-27** — Blocco C2, near-duplicate. MinHash su shingle di 5 parole
+  del **solo lato user** (normalizzato, mai a cavallo tra messaggi; messaggi
+  con < 5 parole = un solo shingle), hash CRC32, 128 permutazioni
+  `h(x) = (a·x + b) mod 4294967291` con a, b dal seed 1337; LSH a 16 bande × 8
+  righe; i membri di un bucket vengono confrontati col primo membro e uniti
+  (union-find) se la somiglianza stimata è ≥ 0.8. **Nessuna rimozione**: i
+  cluster servono per lo split. Verifica su una coppia di frasi: Jaccard vero
+  0.933, stima 0.945.
+  Risultato: **3,366 cluster** con più di una conversazione, **9,262
+  conversazioni** coinvolte; il più grande ha **316** conversazioni.
+  Sorgenti: smollm-rewrite 3,277 (stesso testo user, system diversi: la
+  dedup esatta li tiene, il cluster li tiene nello stesso split — come
+  voluto), smol-contraints 2,740, magpie 1,430, openhermes 994,
+  summarize-20k 621. Il cluster da 316 = magpie con indovinelli classici
+  ricombinati (palla e mazza da $1.10, lumaca nel pozzo).
+  Prestazioni: errore iniziale (le firme tornano dalla cache come int64, la
+  vista in byte presumeva uint32 → corretto con `astype` + dimensione
+  calcolata + `assert`); lentezza dovuta alla lettura riga per riga delle
+  colonne di `datasets` (oggetto `Column`, ~0.6 ms a riga) → corretto
+  leggendo ogni colonna una volta con `[:]`. Run completo con cache: da 541 s
+  a **8 s**; picco RAM ~2.7 GB.
+  **Rischio per lo split:** un cluster grande finito in dev o test ne
+  occuperebbe una parte enorme (316 su 2,000) → da gestire nel blocco D.
+- **2026-11-27** — Blocco D, split per cluster (`assign_splits`): cluster
+  ordinati e mescolati con `random.Random(1337)`; si riempiono dev e poi test
+  fino a esattamente 2,000 usando solo cluster ≤ 3; il resto va in train.
+  `assert` che dev/test siano esatti e che nessun cluster stia in due split.
+  Risultato (due run identici, ~10 s con cache):
+
+  | split | conversazioni | token di input | token con loss | magpie / oss / openhermes |
+  |---|---:|---:|---:|---|
+  | train | 469,003 | 365,842,451 | 299,023,766 | 60.2% / 10.7% / 10.3% |
+  | dev | 2,000 | 1,568,543 | 1,286,987 | 61.5% / 11.3% / 10.8% |
+  | test | 2,000 | 1,551,741 | 1,272,163 | 61.0% / 11.2% / 10.3% |
+
+  Le proporzioni delle sorgenti in dev/test seguono quelle del train.
+  Questi conteggi sono **prima** della decontaminazione (blocco E), che
+  deve essere inserita **prima** dello split, così dev e test restano da
+  2,000.
 
 ---
 
