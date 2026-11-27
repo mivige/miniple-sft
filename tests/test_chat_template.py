@@ -4,7 +4,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sft.chat_template import ASSISTANT_END_ID, ASSISTANT_START_ID, _load_tokenizer, render, render_prompt
+from sft.chat_template import (
+    ASSISTANT_END_ID, ASSISTANT_START_ID, BOS_ID, USER_END_ID, USER_START_ID,
+    _load_tokenizer, _validate, render, render_prompt,
+)
 
 BOS, US, UE, AS, AE = "<|bos|>", "<|user_start|>", "<|user_end|>", "<|assistant_start|>", "<|assistant_end|>"
 
@@ -105,6 +108,61 @@ class EndOfTurnAndPrompt(unittest.TestCase):
     def test_render_prompt_rejects_conversation_ending_with_assistant(self):
         with self.assertRaises(ValueError):
             render_prompt(MULTI)
+
+
+class Sanitization(unittest.TestCase):
+    """Special-token strings written inside messages stay plain text."""
+
+    def setUp(self):
+        tok = _load_tokenizer()
+        # All 9 special strings of the course tokenizer (ids 32759..32767), read from the tokenizer itself.
+        self.specials = [tok.id_to_token(i) for i in range(BOS_ID, 32768)]
+        self.user_text = "Explain these tokens: " + " ".join(self.specials)
+        self.reply_text = "Sure: " + "".join(self.specials) + " done."
+        self.ids, self.mask = render([
+            {"role": "user", "content": self.user_text},
+            {"role": "assistant", "content": self.reply_text},
+        ])
+
+    def test_only_structural_special_ids(self):
+        special_ids = [t for t in self.ids if t >= BOS_ID]
+        self.assertEqual(special_ids, [BOS_ID, USER_START_ID, USER_END_ID, ASSISTANT_START_ID, ASSISTANT_END_ID])
+
+    def test_text_round_trips_and_mask_still_correct(self):
+        tok = _load_tokenizer()
+        full = tok.decode(self.ids, skip_special_tokens=False)
+        self.assertEqual(full, BOS + US + self.user_text + UE + AS + self.reply_text + AE)
+        targets = [t for t, m in zip(self.ids, self.mask) if m == 1]
+        self.assertEqual(tok.decode(targets, skip_special_tokens=False), self.reply_text + AE)
+
+
+class Validation(unittest.TestCase):
+    """Malformed conversations are rejected; system is merged into the first user turn."""
+
+    def test_invalid_conversations_raise(self):
+        U = lambda c: {"role": "user", "content": c}
+        A = lambda c: {"role": "assistant", "content": c}
+        S = {"role": "system", "content": "Be concise."}
+        bad = {
+            "empty list": [],
+            "unknown role": [{"role": "bot", "content": "x"}],
+            "missing key": [{"role": "user"}],
+            "empty content": [U("Hi"), A("   ")],
+            "two users in a row": [U("a"), U("b")],
+            "starts with assistant": [A("x")],
+            "system not first": [U("a"), S],
+            "system alone": [S],
+        }
+        for name, msgs in bad.items():
+            with self.subTest(name), self.assertRaises(ValueError):
+                _validate(msgs)
+
+    def test_system_merged_and_input_unchanged(self):
+        conv = [{"role": "system", "content": "Be concise."}] + SINGLE
+        out = _validate(conv)
+        self.assertEqual([m["role"] for m in out], ["user", "assistant"])
+        self.assertEqual(out[0]["content"], "Be concise.\n\nWhat is 2+2?")
+        self.assertEqual(conv[1]["content"], "What is 2+2?")  # caller's list not modified
 
 
 if __name__ == "__main__":

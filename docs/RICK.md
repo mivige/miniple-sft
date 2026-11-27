@@ -81,6 +81,19 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   senza system, finisce con `<|assistant_start|>` e il token successivo in
   `render` ha loss; `render` rifiuta conversazioni che finiscono con user,
   `render_prompt` quelle che finiscono con assistant. 9/9 test passano.
+- **2026-11-27** — Test blocco 4 fatto: classe `Sanitization` (2 test: tutte le
+  9 stringhe speciali, lette dal tokenizer, scritte in user e assistant
+  producono solo i 5 ID strutturali; testo e maschera restano corretti) e
+  classe `Validation` (8 conversazioni malformate rifiutate con `subTest`;
+  system unito al primo user, input non modificato). **13/13 test passano**,
+  suite completa della repo OK.
+  Controprova: con `encode_special_tokens = False` il test sugli ID fallisce
+  (trova 32759, 32760… dentro il testo), mentre quello sul round-trip passa
+  lo stesso, perché il decode di un ID speciale dà la stessa stringa. Quindi
+  è il test sugli **ID** a proteggere la sanitization; quello sul testo
+  controlla che il contenuto non venga alterato.
+- **Template v0 completo.** Mancano: esempi di maschera decodificati per la
+  PR, conferma delle convenzioni con P2, commit/PR.
 
 ---
 
