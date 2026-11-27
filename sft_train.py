@@ -170,9 +170,13 @@ def setup_logging(out_dir: Path | None) -> None:
                         handlers=handlers, force=True)
 
 
-def choose_device(spec: str) -> torch.device:
+def choose_device(spec: str, needs_gpu: bool = True) -> torch.device:
     if spec != "auto":
         return torch.device(spec)
+    # A SLURM job without --gres has no CUDA_VISIBLE_DEVICES and would see every GPU
+    # of a shared node, including other users' ones: never touch CUDA in that case.
+    if not needs_gpu or ("SLURM_JOB_ID" in os.environ and not os.environ.get("CUDA_VISIBLE_DEVICES")):
+        return torch.device("cpu")
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
@@ -523,7 +527,7 @@ def main(argv=None) -> int:
     setup_logging(args.out_dir if training else None)
     process_start = time.perf_counter()
 
-    device = choose_device(args.device)
+    device = choose_device(args.device, needs_gpu=not args.prepare_cache_only)
     dtype = choose_dtype(args.dtype, device)
     env = log_environment(args, device, dtype)
     if device.type == "cuda" and cuda_capability(device) < (8, 0):

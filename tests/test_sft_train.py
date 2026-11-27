@@ -280,6 +280,10 @@ class EndToEndResume(unittest.TestCase):
     """CLI on CPU: data checks, base loading, checkpoints, and resume == uninterrupted run."""
 
     def setUp(self):
+        # The tiny test model is far below the course size band; the band check itself
+        # is covered by ParameterInventory on the full-size model.
+        self._band = sft_train.SIZE_BAND
+        sft_train.SIZE_BAND = (0, 10**12)
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.data = root / "data"
@@ -300,6 +304,7 @@ class EndToEndResume(unittest.TestCase):
         self.root = root
 
     def tearDown(self):
+        sft_train.SIZE_BAND = self._band
         sft_train._STOP_SIGNAL = None
         self.tmp.cleanup()
 
