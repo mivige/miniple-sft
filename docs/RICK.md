@@ -69,6 +69,12 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   (29 token): sequenza attesa (token decodificato, maschera) scritta per
   esteso e confrontata con `render`. Passano. Comando:
   `python -m unittest tests.test_chat_template -v`.
+- **2026-11-27** — Test blocco 2 fatto: classe `ShiftAlignment` (3 test sulla
+  conversazione multi-turn, con `x = ids[:-1]`, `y = ids[1:]`,
+  `mask_y = mask[1:]`): lo shift non perde token con loss (`mask[0]` è `<|bos|>`
+  = 0); i target con loss decodificati sono esattamente
+  `"It is 4.<|assistant_end|>6.<|assistant_end|>"`; il primo target di ogni
+  risposta ha come input `<|assistant_start|>`. 5/5 test passano.
 
 ---
 
