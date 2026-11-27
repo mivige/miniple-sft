@@ -20,7 +20,8 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
 | 2026-11-27 | Loss multi-turn | v0: loss su **tutti** i turni assistente (implementata in `_build`) | Ogni risposta è un esempio buono, non sprecarla; anche nanochat supervisiona tutti i turni ([F1](#fonti)). Facile da cambiare se serve un'ablation | da comunicare a P2 |
 | 2026-11-27 | Lunghezza massima | `len(ids) <= 2048` (`MAX_LEN`, helper `fits`); le conversazioni più lunghe vengono **scartate** dallo script dati, `render` non tronca mai | Scelta conservativa: va bene sia se il trainer usa `ids[:-1]` (basterebbe ≤ 2049) sia se usa `ids` intero; si perdono al massimo le conversazioni lunghe esattamente 2049. Scartare invece di troncare: preferenza dell'issue, evita risposte tagliate a metà | da confermare con P2 come taglia le sequenze |
 | 2026-11-27 | Sanitization | `encode_special_tokens = True` su un'istanza privata del tokenizer (in `_load_tokenizer`); il contenuto non viene altrimenti modificato | Verificato che senza l'opzione `<\|assistant_end\|>` nel testo diventa l'ID 32763; con l'opzione resta testo e il round-trip è esatto. Equivale a `encode_ordinary` di nanochat ([F1](#fonti)) | — |
-| | Dataset | *da decidere* | | tutti |
+| | Dataset | *proposta (2026-11-27)*: `HuggingFaceTB/smol-smoltalk` @ `f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc` — vedi [Confronto dataset](#confronto-dataset-sft-2026-11-27) | Costruito per modelli < 1B (SmolLM2-135M/360M), usato da nanochat per la SFT, Apache-2.0, inglese. Da discutere: componente `smol-contraints` simile a IFEval | tutti (+ P3 per IFEval) |
+| 2026-11-27 | Conversazioni che finiscono con user | **Scartate** (e contate), non modificate | Nel campione 14/10k (~0.15%), tutte da `everyday-conversations`: perdita trascurabile; "scartiamo e contiamo, non modifichiamo" è più facile da difendere | — |
 | | Dimensioni dev/test | *da decidere* | | tutti |
 | | Sottoinsieme IFEval / prompt set | *aspetto P3* (serve per la decontaminazione) | | P3 |
 
@@ -94,6 +95,21 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   controlla che il contenuto non venga alterato.
 - **Template v0 completo.** Mancano: esempi di maschera decodificati per la
   PR, conferma delle convenzioni con P2, commit/PR.
+- **2026-11-27** — Script `sft/show_mask.py`: stampa in Markdown le tabelle
+  (pos, id, loss, token) per 4 esempi (single turn, multi turn, system,
+  sanitization) con conteggio token/token con loss e il `render_prompt`
+  corrispondente (verifica del prefisso inclusa). Comando:
+  `python -m sft.show_mask > mask_examples.md`, poi incollare nella PR.
+- **2026-11-27** — Scelta dataset: confronto dei 4 candidati (licenze,
+  revisioni, dimensioni, paper SmolLM2, nanochat) → proposta smol-smoltalk.
+  Vedi "Confronto dataset SFT".
+- **2026-11-27** — Script `sft/explore_sft_data.py` + esplorazione di un
+  campione casuale di 10k conversazioni (seed 1337). Risultati nella sezione
+  "Esplorazione campione smol-smoltalk".
+- **2026-11-27** — Script `sft/show_examples.py` (3 esempi per sorgente →
+  `data/sft_explore/examples.md`). Consiglio di 3 agenti (qualità,
+  capacità, integrità) sulle regole automatiche: sintesi nella sezione
+  "Consiglio dati"; script copiati in `data/sft_explore/council/`.
 
 ---
 
@@ -128,6 +144,24 @@ risposte vuote.
   (Paper: Touvron et al., 2023, *Llama 2: Open Foundation and Fine-Tuned Chat
   Models*, arXiv:2307.09288 — non letto direttamente, citato solo come
   riferimento del modello.)
+- **F4 — SmolLM2 paper**: Ben Allal et al., 2025, *SmolLM2: When Smol Goes
+  Big — Data-Centric Training of a Small Language Model*,
+  [arXiv:2502.02737v1](https://arxiv.org/abs/2502.02737) (§5–§6 letti; tabella
+  10 in appendice F solo tramite riassunto, numeri da verificare sul PDF).
+  §6: per 135M/360M "a filtered version of SmolTalk … removing complex
+  instruction-following tasks (e.g., function calling) and hard examples …
+  to better align with the models' capacity" = smol-smoltalk. §5.1.2:
+  Smol-Constraint = istruzioni "similar to the ones found in IFEval",
+  decontaminate contro IFEval con overlap di 10-grammi. Ablation SFT
+  (SmolTalk vs UltraChat, OpenHermes2.5, MagPie) fatta sul modello **1.7B**,
+  non sui piccoli; Tulu e OASST non confrontati. Nessun IFEval riportato per
+  i modelli 135M/360M; iperparametri SFT dei modelli piccoli non nel paper.
+- **F5 — nanochat SFT**, stesso commit di F1: `scripts/chat_sft.py` usa
+  `SmolTalk(split="train")` (460K righe, da `tasks/smoltalk.py`:
+  `HuggingFaceTB/smol-smoltalk`, "more appropriate for smaller models") + MMLU
+  auxiliary_train ×3 + GSM8K ×4; validazione su smol-smoltalk test (24K).
+- **F6 — Dataset card e metadati HF** (lette il 2026-11-27 alle revisioni
+  indicate nel confronto dataset): licenze, lingue, dimensioni, composizione.
 
 ---
 
@@ -331,6 +365,169 @@ def render_prompt(messages) -> list[int]: ...
       (il protocollo vuole i due conteggi separati);
    7. `data/sft/manifest.json`: fonte, revisione, licenza, filtri, seed,
       conteggi, SHA256 di ogni JSONL.
+
+### Confronto dataset SFT (2026-11-27)
+
+Dati dalla Hub API di HuggingFace e dalle dataset card alle revisioni
+indicate ([F6](#fonti)).
+
+| Dataset | Revisione | Licenza | Lingua | Righe | Origine | Note per noi |
+|---|---|---|---|---|---|---|
+| `HuggingFaceTB/smol-smoltalk` | `f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc` | Apache-2.0 | en | train 460,341 / test 24,229 | sintetico (Llama-3.1-405B, Qwen2.5-72B…) | Fatto per < 1B ([F4](#fonti)), usato da nanochat ([F5](#fonti)) |
+| `allenai/tulu-3-sft-mixture` | `b14afda60f1bbebe55d5d2fa1e4df5042f97f8be` | ODC-BY, **sottoinsiemi con licenze diverse, alcuni non commerciali** | ~70 lingue (Aya) | train 939,343 | misto, molta matematica/codice | Pensato per modelli 8B+; troppo vario per 146M |
+| `HuggingFaceH4/ultrachat_200k` | `8049631c405ae6576f93f445c6b8166f76f5505a` | MIT | en | train_sft 207,865 / test_sft 23,110 | generato da ChatGPT, filtrato | Usato per Zephyr-7B; in F4 (a 1.7B) peggio di SmolTalk su IFEval |
+| `OpenAssistant/oasst1` | `fdf72ae0827c1cda404aff25b6603abec9e3399b` | Apache-2.0 | 35 lingue | 84,437 messaggi (~10k alberi) | **scritto da umani** | Piccolo, multilingua, formato ad albero da convertire |
+
+Composizione di smol-smoltalk (train, colonna `source`):
+
+| source | righe | % |
+|---|---:|---:|
+| smol-magpie-ultra-short | 270,838 | 58.8 |
+| self-oss-instruct (codice Python) | 48,071 | 10.4 |
+| openhermes-50k | 47,492 | 10.3 |
+| smol-contraints (**tipo IFEval**) | 34,433 | 7.5 |
+| smollm-rewrite-30k | 26,657 | 5.8 |
+| smol-summarize-20k + 5k | 24,021 | 5.2 |
+| longalign (testi lunghi) | 3,560 | 0.8 |
+| explore-instruct-rewrite | 3,017 | 0.7 |
+| everyday-conversations | 2,252 | 0.5 |
+
+Messaggi per conversazione: min 2, max 58, media 4.6.
+
+**Limiti dell'evidenza:** nessun paper confronta questi 4 dataset su un
+modello da ~150M; l'ablation di SmolLM2 è a 1.7B. La scelta è quella meglio
+supportata, ma resta un'**ipotesi** per il nostro modello.
+
+**Punti aperti:**
+- `smol-contraints` (7.5%) è costruito apposta per somigliare a IFEval: va
+  decontaminato contro il subset di P3 e va deciso se tenerlo (ed
+  eventualmente dichiararlo / farne un'ablation con e senza);
+- `self-oss-instruct` (codice) e `longalign` (testi lunghi, in gran parte
+  oltre 2048 token): tenerli o filtrarli;
+- 460k righe sono probabilmente più del budget: sottocampionare? (legato
+  all'ablation qualità vs quantità e alle GPU-ore);
+- split: rifare noi train/dev/test sull'unione train+test originale (con
+  dedup) o partire dallo split originale.
+
+### Esplorazione campione smol-smoltalk (2026-11-27)
+
+Comando: `python -m sft.explore_sft_data` (script `sft/explore_sft_data.py`):
+revisione `f73fe857`, split train, `shuffle(seed=1337)`, prime 10,000 righe,
+ogni conversazione passata in `render`. **Stime su campione**, non conteggi
+ufficiali.
+
+- Rifiutate da `render`: **14 / 10,000**, tutte per lo stesso motivo
+  (conversazione che finisce con un messaggio user), tutte di
+  `everyday-conversations` (14 su 45 di quella sorgente). Nessun contenuto
+  vuoto, nessun errore di alternanza dei ruoli.
+- `len(ids)`: mediana 861, 90° percentile 1,320, 99° 2,313, max 23,320.
+- Oltre 2048 token: **119 (1.2%)**.
+- Token con loss / token di input: **0.74** (le risposte sono lunghe
+  rispetto alle domande).
+
+| source | n | valid | system% | mediana len | >2048% | mediana loss |
+|---|---:|---:|---:|---:|---:|---:|
+| smol-magpie-ultra-short | 5854 | 5854 | 0.0 | 1123 | 0.0 | 977 |
+| self-oss-instruct | 1074 | 1074 | 0.0 | 325 | 0.0 | 199 |
+| openhermes-50k | 1039 | 1039 | 40.7 | 319 | 1.1 | 187 |
+| smol-contraints | 764 | 764 | 0.0 | 172 | 0.0 | 97 |
+| smollm-rewrite-30k | 587 | 587 | 100.0 | 290 | 0.0 | 133 |
+| smol-summarize-20k | 414 | 414 | 100.0 | 260 | 2.7 | 58 |
+| smol-summarize-5k | 101 | 101 | 100.0 | 1225 | 29.7 | 1029 |
+| longalign | 67 | 67 | 0.0 | 11432 | **100.0** | 186 |
+| explore-instruct-rewrite | 55 | 55 | 56.4 | 86 | 0.0 | 24 |
+| everyday-conversations | 45 | 31 | 0.0 | 172 | 0.0 | 110 |
+
+Osservazioni:
+- `longalign` sparisce comunque col filtro di lunghezza (100% > 2048).
+- Il system compare in rewrite/summarize (100%) e openhermes (41%): la
+  regola "system unito al primo user" serve davvero.
+- `everyday-conversations` a volte finisce con user: decidere se scartare
+  la conversazione o togliere l'ultimo turno user.
+- Lettura a occhio (`python -m sft.show_examples` → `data/sft_explore/examples.md`,
+  3 esempi per sorgente), prime osservazioni:
+  - **risposte sbagliate**: openhermes riga 7636 (ordine "bollire acqua,
+    sale, pasta, spegnere" giudicato scorretto → "No", ma l'ordine è giusto);
+    magpie riga 8653 (risultato giusto, 26, ma ragionamento confuso e
+    autocorretto a metà);
+  - **risposta che viola il proprio vincolo**: smol-contraints riga 2966 (la
+    frase finale richiesta "No other words should follow" compare due volte);
+  - **smol-contraints è proprio in stile IFEval**: "P.S.", parole chiave
+    obbligatorie, "less than 100 words", placeholder `[friend's name]` →
+    conferma il punto aperto sulla decontaminazione;
+  - openhermes riga 7101: prompt con esempi svolti stile GSM8K dentro il
+    messaggio utente;
+  - everyday-conversations rifiutate: l'ultimo messaggio user è un saluto di
+    chiusura ("I'll look into it") → scartarle non perde contenuto utile.
+- Disco: ~16 GB liberi (93% usato) al momento della prova; la cache HF del
+  dataset occupa ~1 GB. Tenerlo d'occhio prima di preparare i dati di
+  pretraining (~6 GB).
+
+### Consiglio dati: proposte di regole automatiche (2026-11-27)
+
+Tre agenti (qualità del testo, capacità del modello, integrità) hanno
+proposto e **misurato** regole sullo stesso campione da 10k (seed 1337);
+l'agente integrità ha misurato anche sull'intero dataset (train + test).
+Script e risultati copiati in `data/sft_explore/council/` (fuori da git; gli
+script contengono percorsi della cartella temporanea originale, da adattare
+per rilanciarli). Stato: **proposte**, da confermare.
+
+Normalizzazione per i confronti di testo (integrità): minuscolo, NFKC,
+parole = `[^\W_]+`, n-grammi che non attraversano i confini dei messaggi.
+
+**Proposte da adottare** (rischio basso, misurate):
+
+| Regola | Definizione | Colpite | Fonte |
+|---|---|---|---|
+| U1 dedup esatta | hash del lato user normalizzato; una riga per gruppo; **prima** dello split | 3,168 righe sul dataset intero (1,147 gruppi, molti smol-contraints) | integrità |
+| U2 near-dedup | cluster con Jaccard ≥ 0.8 su 5-grammi di parole (lato user); split **per cluster**, seed 1337 | 0 coppie nel campione (dataset intero non misurato) | integrità |
+| Nuovo split | **non** riusare lo split train/test originale: 182 gruppi di duplicati stanno a cavallo tra i due | — | integrità |
+| D1 benchmark | scarta se un messaggio condivide un 13-gramma con HellaSwag val (contesto + tutti i finali), PIQA val, ARC-E/C test (domanda + scelte) | 0 nel campione; ~26 sul dataset intero | integrità |
+| D2 IFEval | 13-grammi contro il subset IFEval di P3 **dopo** aver tolto le frasi-formula frequenti (8-grammi presenti in ≥ 20 conversazioni smol-contraints, lista congelata con hash) + scarta se copre ≥ 50% degli 8-grammi di un prompt | 488 con frasi rare; 0 con copertura ≥ 0.5. Da rifare quando P3 congela il subset | integrità |
+| D3 prompt set | come D2, contro il prompt set preregistrato (congelarlo prima del training) | non misurato | integrità |
+| F1 riassunto troncato | source `smol-summarize-20k` **solo**, ultima risposta (rstrip) che non finisce con `. ! ? " ' ” ’ ) ] *` | 38 (9.2% di summarize-20k), ~1 falso positivo su 38 | qualità |
+| F2 non inglese | una risposta con > 30% lettere non latine, oppure (≥ 15 parole, niente ```, < 6% parole funzionali inglesi, < 1% caratteri da codice) | 16 (13 openhermes), 3–4 falsi positivi | qualità |
+| F4 risposta ripetuta | la stessa risposta assistente in ≥ 3 turni della conversazione | 2 (loop "Password" ×12) | qualità |
+| G1 GSM8K | marca le openhermes con un 13-gramma in comune con GSM8K (stanno nei turni user, senza loss); scarta le 3 che toccano GSM8K **test** | 2,453 marcate sul dataset intero; 3 scartate | integrità |
+
+Con F1+F2+F4 si perde circa lo 0.57% del campione valido.
+
+**Misurate e scartate** (non valgono la pena o troppi falsi positivi):
+rifiuti / "As an AI" (per lo più avvertenze ragionevoli), troncamento
+generico (~75% falsi positivi), paragrafi/righe ripetute (codice legittimo),
+risposte cortissime (risposte a scelta multipla legittime), mojibake (solo
+nel testo user), placeholder, autocorrezioni; filtri di capacità: risposte
+> 1024 token, conversazioni > 1536, LaTeX, rapporto loss/len basso. Dopo il
+filtro dei 2048 token, nessun filtro di capacità fa risparmiare token in modo
+significativo senza tagliare grossi pezzi di magpie.
+
+**Numeri chiave (capacità, campione dopo i filtri già decisi, 9,867 righe):**
+loss/input 0.813; magpie = 59% delle righe ma **88% dei token con loss**;
+smol-contraints = 1.6% dei token con loss. Stima per il dataset intero
+(scalata dal campione): **~354M token di input e ~288M con loss per epoca**.
+Batching: con il packing ~365M posizioni per epoca, con padding a 2048
+~929M → decisione di P2. Il dataset intero non richiede sottocampionamento
+per stare nel budget (stima basata sul throughput del pretraining, non una
+misura SFT).
+
+**Decisioni aperte:**
+1. `smol-contraints`: l'integrità propone di tenerlo nel run principale
+   (dopo D2/U1) + ablation senza; descrivere i risultati IFEval come
+   "template di vincoli visti in training"; affermazioni di
+   generalizzazione solo dal prompt set con vincoli nuovi.
+2. F5 (summarize-20k con più di 3 frasi nonostante il system lo vieti, 118
+   righe): "forse" per la qualità; l'integrità avverte che filtrare con
+   controlli simili all'evaluator significa adattare i dati al test.
+3. Quale ablation (una per volta): senza smol-contraints oppure magpie
+   sottocampionato (qualità contro quantità).
+4. Packing o padding: da chiedere a P2.
+
+**Limiti da dichiarare** (non filtrabili con regole semplici): risposte
+sbagliate (es. 7636, 4538), ragionamenti confusi (8653), summarize-20k che
+viola "niente pronomi di seconda/terza persona" in 170/257 righe,
+summarize-5k con persone del system non coerenti col tema, corpus di
+pretraining non decontaminato da noi (il confronto base vs SFT sugli stessi
+benchmark lo controlla).
 
 ## Ordine di lavoro
 
