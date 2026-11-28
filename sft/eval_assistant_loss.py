@@ -47,6 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from model import MiniPLE, MiniPLEConfig  # noqa: E402
 from sft import chat_template  # noqa: E402
+from sft.checkpoint_io import load_trusted_checkpoint  # noqa: E402
 
 DTYPES = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}
 
@@ -155,7 +156,7 @@ def evaluate(model: MiniPLE, rows: list[dict], device: torch.device, dtype: torc
 
 
 def load_model(path: Path, device: torch.device) -> tuple[MiniPLE, dict]:
-    state = torch.load(path, map_location="cpu", weights_only=False)
+    state = load_trusted_checkpoint(path)
     cfg = MiniPLEConfig.from_checkpoint(dict(state["model_config"]))
     if cfg.vocab_size != 32768 or cfg.max_seq_len < chat_template.MAX_LEN - 1:
         raise ValueError("expected the course vocabulary (32768) and a 2048-token context")
