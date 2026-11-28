@@ -4,7 +4,10 @@
 #   STEP=tests     repo checks + all unit tests (incl. tests/test_sft_train.py)
 #   STEP=mock      build data/sft_mock and its token cache
 #   STEP=data      P1's real data (python -m sft.prepare_sft_data) + token cache
-#   STEP=variant   treatment B data: data/sft_no_smol-contraints (train filtered, dev/test identical)
+#   STEP=decontam  P1/P3 decontamination: data/sft -> data/sft_decontam (train filtered, dev/test
+#                  identical), checks the frozen match file and P1's train SHA256, builds the cache
+#   STEP=variant   treatment B data: ${SRC:-data/sft}_no_smol-contraints (train filtered, dev/test identical)
+#                  e.g. STEP=variant SRC=data/sft_decontam sbatch slurm/sft_cpu.sh
 #   STEP=cache     token cache only for DATA_DIR (default data/sft)
 #   STEP=embed     inspect chat-token embeddings of the 50B checkpoint
 #SBATCH --job-name=sft_cpu
@@ -39,10 +42,18 @@ case "$STEP" in
   data)
     python -m sft.prepare_sft_data
     python -u sft_train.py --data-dir data/sft --prepare-cache-only ;;
+  decontam)
+    # frozen match file (P3) and P1's filtered train must be reproduced exactly
+    echo "bb4132f3dda608edc51b83f2dc15179b1820079b5cb3ba24a82fb53bd250c4dc  sft/eval_sets/decontam_ngrams.json" | sha256sum -c
+    python -m sft.eval_decontam --src data/sft --out data/sft_decontam
+    echo "ed5e4b27b224695f6548fa55147f23a30d73ad57c11f2d0a624a5e8774aa241e  data/sft_decontam/train.jsonl" | sha256sum -c
+    sha256sum data/sft_decontam/manifest.json  # P1: 3a582ba8cb7c79e8e7410968144489d8263ce3f2217cec7de31b2132c8a1a3a2
+    python -u sft_train.py --data-dir data/sft_decontam --prepare-cache-only ;;
   variant)
-    # treatment B: train without smol-contraints, dev/test byte-identical to data/sft
-    python -m sft.make_train_variant --src data/sft --exclude-source smol-contraints
-    python -u sft_train.py --data-dir data/sft_no_smol-contraints --prepare-cache-only ;;
+    # treatment B: train without smol-contraints, dev/test byte-identical to the source
+    SRC=${SRC:-data/sft}
+    python -m sft.make_train_variant --src "$SRC" --out "${SRC}_no_smol-contraints" --exclude-source smol-contraints
+    python -u sft_train.py --data-dir "${SRC}_no_smol-contraints" --prepare-cache-only ;;
   cache)
     python -u sft_train.py --data-dir "${DATA_DIR:-data/sft}" --prepare-cache-only ;;
   embed)

@@ -2,7 +2,7 @@
 
 Usage, from the repo root (CPU, a few minutes):
     python -m sft.make_train_variant --exclude-source smol-contraints \
-        [--src data/sft] [--out data/sft_no_smol-contraints]
+        [--src data/sft] [--out <src>_no_smol-contraints]
 
 Removes every TRAIN conversation whose source subset (the id prefix
 "<subset>:orig_<split>:<row>") is excluded. dev.jsonl and test.jsonl are copied
@@ -46,7 +46,7 @@ def main(argv=None) -> None:
                    help="source subset to drop from train (repeatable), e.g. smol-contraints")
     args = p.parse_args(argv)
     excluded = sorted(set(args.exclude_source))
-    out = args.out or args.src.parent / ("sft_no_" + "_".join(excluded))
+    out = args.out or args.src.parent / (args.src.name + "_no_" + "_".join(excluded))
     if out.resolve() == args.src.resolve():
         raise SystemExit("--out must differ from --src")
 
