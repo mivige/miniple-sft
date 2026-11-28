@@ -27,7 +27,7 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
 | 2026-11-27 | Unione dei quasi-duplicati | Tutte le coppie di ogni bucket LSH; unione se la somiglianza stimata è ≥ 0.75 | Un controllo con Jaccard esatto ha trovato 7 quasi-duplicati sfuggiti col confronto "solo col primo"; dopo la correzione 0. Il margine sotto 0.8 copre l'errore della stima MinHash; unire di più sposta solo conversazioni in train | — |
 | 2026-11-27 | Decontaminazione benchmark | 13-grammi su ogni messaggio contro HellaSwag/PIQA/ARC (stesse revisioni del valutatore) + GSM8K test; GSM8K train solo marcato | Regola standard ed economica; conservativa (qualche falso positivo, 32 conversazioni in tutto). IFEval e prompt set: da aggiungere quando P3 li congela | — |
 | 2026-11-27 | Dimensioni dev/test | **2,000 conversazioni ciascuno**; tutto il resto in train | Abbastanza per stime stabili della loss sui token assistente (~1.2M token con loss ciascuno, stima dal campione) senza togliere dati utili al train | — |
-| | Sottoinsieme IFEval / prompt set | *aspetto P3* (serve per la decontaminazione) | | P3 |
+| 2026-11-28 | Decontaminazione IFEval + prompt set | Script di P3 `sft/eval_decontam.py` con file di match congelato `sft/eval_sets/decontam_ngrams.json` (SHA256 `bb4132f3…c4dc`); toglie solo da train → `data/sft_decontam/`, dev/test copiati identici | Rimosse 483 conversazioni di train (0.1%). Controllo mio: quasi tutte sono falsi positivi da boilerplate dei vincoli (13-grammi a cavallo tra due template IFEval, es. "…postscript starting with P.S. the…"); contenuto di task vero solo in ~4 (3 dal prompt set). Si accetta così: togliere troppo non crea contaminazione e costa lo 0.1% dei dati | P3 (file), P2 (usa `data/sft_decontam`) |
 
 ## Log di lavoro
 
@@ -232,6 +232,47 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   consegna mandato a P2 e P3. Dettagli nella sezione "Risultato finale dei
   dati SFT".
 
+- **2026-11-28** — `git pull` (lavoro di P3: valutazione, IFEval, prompt set,
+  `sft/eval_decontam.py`). I miei file non sono cambiati; 71/71 test passano.
+  Lanciato `python -m sft.eval_decontam --src data/sft --out data/sft_decontam`
+  (6,5 min su CPU). Risultati nella sezione "Decontaminazione IFEval e prompt set".
+
+### Decontaminazione IFEval e prompt set (2026-11-28)
+
+File di match: `sft/eval_sets/decontam_ngrams.json`, SHA256
+`bb4132f3dda608edc51b83f2dc15179b1820079b5cb3ba24a82fb53bd250c4dc` (verificato):
+509 prompt IFEval + 60 del prompt set, 12,698 13-grammi, 54 testi corti.
+
+| | valore |
+|---|---:|
+| train tenute | 468,488 |
+| train rimosse | **483** |
+| di cui `smol-contraints` | 480 |
+| di cui `smol-magpie-ultra-short` | 2 |
+| di cui `everyday-conversations` | 1 |
+| match in dev (non rimossi) | 4 (tutti `smol-contraints`) |
+| match in test (non rimossi) | 1 (`smol-contraints`) |
+
+| file in `data/sft_decontam/` | sha256 |
+|---|---|
+| `train.jsonl` | `ed5e4b27b224695f6548fa55147f23a30d73ad57c11f2d0a624a5e8774aa241e` |
+| `dev.jsonl` | `1e9cd359133fc7fd2417754187cb3f0870dd66937e42e1face7eb0395366e811` (= `data/sft`) |
+| `test.jsonl` | `ac6c4ef12a7101c3963471cae325cdb3fbfc6ea85ef601a8d3913c8e4aff8ecb` (= `data/sft`) |
+| `manifest.json` | `3a582ba8cb7c79e8e7410968144489d8263ce3f2217cec7de31b2132c8a1a3a2` |
+
+**Cosa ho controllato a mano.** I 483 match toccano 27 elementi (485 hit IFEval, 3 prompt set);
+5 prompt IFEval (1219, 2887, 2372, 2683, 2908) ne spiegano 375. I 13-grammi che scattano
+sono frasi di vincolo, non il task: es. `of your response please explicitly add a postscript
+starting with p s the`, cioè la **giuntura tra due template** (P3 esclude ogni template da
+solo, non le coppie consecutive) o template riformulati. Se tratto come boilerplate i
+13-grammi presenti in ≥ 2 conversazioni rimosse, ne restano 12, e anche queste sono quasi
+tutte frasi di vincolo. Contenuto di task vero: 3 match sul prompt set (es. `write a python
+function that returns the sum of a list of numbers`) e forse 1 su IFEval 2801.
+
+**Conclusione.** Va bene così: togliere troppo non può contaminare, e costa lo 0.1% di train.
+Però nel report **non** va scritto "483 conversazioni contaminate" ma "483 rimosse in modo
+conservativo, quasi tutte per boilerplate dei vincoli". Stessa cosa per i 5 match in dev/test.
+
 ### Risultato finale dei dati SFT (2026-11-27)
 
 Comando: `python -m sft.prepare_sft_data` → `data/sft/` (fuori da git).
@@ -355,7 +396,8 @@ decontaminazione IFEval): branch → PR → merge.
 
 **In attesa di risposta:**
 - **P2:** conferma di `mask[1:]`; taglio `ids[:-1]` o `ids`; packing o padding.
-- **P3:** subset IFEval e prompt set congelati; decisione su `smol-contraints`.
+- **P3:** ~~subset IFEval e prompt set congelati~~ (fatto il 2026-11-28, vedi sopra); decisione su `smol-contraints`.
+- **P2:** trattamento B (senza `smol-contraints`) da costruire da `data/sft_decontam`, non da `data/sft`.
 
 **(Superato)** Da fare prima di consegnare: committare lo script e rilanciarlo (il
 manifest registra il commit git e, al momento, una modifica non committata
