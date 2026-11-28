@@ -60,7 +60,8 @@ def main(argv=None) -> int:
         "keys": sorted(r["key"] for r in kept),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    # LF on every OS (.gitattributes eol=lf), so the SHA256 is the same on Windows and Linux.
+    args.out.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"{args.out}: {len(kept)}/{len(ds)} prompts, {out['instructions_kept']} instructions")
     return 0
 

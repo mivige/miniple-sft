@@ -5,7 +5,7 @@
  "ifeval": {
   "dataset": "google/IFEval",
   "revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
-  "subset_sha256": "e2528d9462deeb737ea1257f32cb052cec07e7fec242d77b2e508003dfc323d7",
+  "subset_sha256": "cc24fca941ccb8812b091835c9e56c4d71a7ea584c8d2b52fb90853f3bf489a2",
   "prompts": 509,
   "harness_commit": "d6de81643928d653435c431bae19945d41d32520",
   "template_ngrams_removed": 807,

@@ -209,7 +209,7 @@ def make_variant(src: Path, out: Path, matcher: Matcher) -> dict:
     }
     for name in ("dev.jsonl", "test.jsonl"):
         assert manifest["files"][name]["sha256"] == manifest["parent"]["files"][name]
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return manifest
 
 
@@ -224,7 +224,8 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     if args.build:
         data = build()
-        args.match_file.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+        # LF on every OS (.gitattributes eol=lf), so the SHA256 is the same on Windows and Linux.
+        args.match_file.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(f"{args.match_file}: {len(data['ngrams'])} 13-grams, {len(data['short_texts'])} short texts, "
               f"{data['ifeval']['template_ngrams_removed']} template 13-grams excluded")
         return 0
