@@ -10,7 +10,10 @@ import sys
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import model as model_module
+from attention_sinks import FLASH_ATTN_AVAILABLE
 from model import MiniPLE, MiniPLEConfig
+from sft.checkpoint_io import load_trusted_checkpoint
 from train import MemmapTokenLoader, choose_device, choose_dtype, evaluate, load_metadata, sha256_file
 from validation_reference import TOKENIZER_SHA256, VALIDATION_SHA256
 
@@ -54,17 +57,23 @@ def main():
         parser.error("CPU evaluation supports --dtype auto or fp32")
     torch.set_float32_matmul_precision("high")
     # Only load instructor or self-produced checkpoints: full training states use pickle.
-    state = torch.load(args.checkpoint, map_location="cpu", weights_only=False)
+    state = load_trusted_checkpoint(args.checkpoint)
     cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
     if cfg.vocab_size != 32768 or cfg.max_seq_len != SEQ_LEN:
         raise ValueError("Course scoring requires vocabulary 32768 and context 2048")
-    cfg.attn_backend = "flash" if device.type == "cuda" else "sdpa"
-    cfg.loss_backend = "liger" if device.type == "cuda" else "chunked"
+    # FlashAttention / Liger when installed; otherwise the portable SDPA attention and
+    # chunked full-vocabulary CE (Turing GPUs, Windows). Same loss definition.
+    cuda = device.type == "cuda"
+    cfg.attn_backend = "flash" if cuda and FLASH_ATTN_AVAILABLE else "sdpa"
+    cfg.loss_backend = "liger" if cuda and model_module._LIGER_AVAILABLE else "chunked"
     cfg.gradient_checkpointing = False
     model = MiniPLE(cfg)
     model.load_state_dict(state["model"], strict=True)
-    completed_steps = int(state["step"]) + 1
-    tokens_per_step = int(state["schedule"]["tokens_per_step"])
+    # Pretraining checkpoints carry step/schedule; SFT checkpoints ({"model",
+    # "model_config", "sft"}) do not, and their pretraining tokens are reported separately.
+    completed_steps = int(state["step"]) + 1 if "step" in state else None
+    tokens_per_step = int(state["schedule"]["tokens_per_step"]) if "schedule" in state else None
+    stage = "sft" if "sft" in state else "pretraining"
     del state
     model.to(device).eval()
     batch_size = min(args.batch_size, SEQUENCES)
@@ -75,7 +84,9 @@ def main():
         raise ValueError("Non-finite validation loss")
     report = {
         "checkpoint": str(args.checkpoint), "checkpoint_sha256": sha256_file(args.checkpoint),
-        "step": completed_steps, "training_tokens": completed_steps * tokens_per_step,
+        "stage": stage, "step": completed_steps,
+        "training_tokens": (completed_steps * tokens_per_step
+                            if completed_steps is not None and tokens_per_step is not None else None),
         "loss": loss, "perplexity": math.exp(loss), "full_vocabulary": True,
         "sequences": SEQUENCES, "sequence_length": SEQ_LEN,
         "validation_tokens": SEQUENCES * SEQ_LEN, "validation_sha256": val_sha,

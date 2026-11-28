@@ -15,8 +15,11 @@ from lm_eval.tasks._yaml_loader import load_yaml
 from tqdm import tqdm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from attention_sinks import FLASH_ATTN_AVAILABLE
 from model import MiniPLE, MiniPLEConfig
+from sft.checkpoint_io import load_trusted_checkpoint
 from tokenizer_utils import load_fixed_nanochat_tokenizer
+from train import sha256_file
 
 
 # Match the dataset snapshots used for this project's earlier scores.
@@ -35,13 +38,18 @@ class MiniPLEHarness(TemplateLM):
         self.batch_size = batch_size
         self.tokenizer, _ = load_fixed_nanochat_tokenizer(data_dir)
         self.bos = self.tokenizer.token_to_id("<|bos|>")
-        state = torch.load(checkpoint, map_location="cpu", weights_only=False)
+        state = load_trusted_checkpoint(checkpoint)
         cfg = MiniPLEConfig.from_checkpoint(state["model_config"])
-        cfg.attn_backend = "flash" if self.device.type == "cuda" else "sdpa"
+        # FlashAttention when installed, else the portable SDPA path (Turing GPUs, Windows).
+        cfg.attn_backend = ("flash" if self.device.type == "cuda" and FLASH_ATTN_AVAILABLE
+                            else "sdpa")
         cfg.gradient_checkpointing = False
+        self.attn_backend = cfg.attn_backend
         self.model = MiniPLE(cfg)
         self.model.load_state_dict(state["model"], strict=True)
-        self.step = int(state["step"]) + 1
+        # SFT checkpoints ({"model", "model_config", "sft"}) have no pretraining step.
+        self.step = int(state["step"]) + 1 if "step" in state else None
+        self.stage = "sft" if "sft" in state else "pretraining"
         self.max_length = cfg.max_seq_len
         del state
         self.model.to(self.device).eval()
@@ -138,7 +146,13 @@ def main():
     )
     report = {
         "checkpoint": str(args.checkpoint),
+        "checkpoint_sha256": sha256_file(args.checkpoint),
+        "stage": model.stage,
         "step": model.step,
+        "attention_backend": model.attn_backend,
+        "autocast_dtype": "bf16" if model.device.type == "cuda" else "fp32",
+        "batch_size": args.batch_size,
+        "torch_version": torch.__version__,
         "zero_shot": True,
         "limit": args.limit,
         "dataset_revisions": {DATASETS[t][0]: DATASETS[t][1] for t in args.tasks},
