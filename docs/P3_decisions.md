@@ -25,6 +25,7 @@ output is.
 | 2026-11-28 | Line endings of the frozen files | `sft/make_ifeval_subset.py` and `sft/eval_decontam.py` write LF on every OS; the hashes above are of the LF files, identical to the committed blobs (`.gitattributes`: `* text=auto eol=lf`). | First written on Windows with CRLF (SHA256 `e2528d94…23d7` for the subset, `bb50d296…5d2c` for the match file), which differs from what a Linux checkout gets. Same content: the subset keys are identical. The base-model IFEval `plain` run started at 13:22 records the CRLF hash `e2528d94…` in its `settings.json`. |
 | 2026-11-28 | Parallel generation | `sft/eval_ifeval.py --workers N`: N processes on the same GPU, each on every N-th prompt; resumable by key. | Decoding is launch-bound (~22 ms/token for 1 process, FP32, RTX 5070). Each prompt is decoded independently, so the split does not change any output. |
 | 2026-11-28 | Retention scripts | `scripts/evaluate.py` and `scripts/evaluate_loss.py`: FlashAttention / Liger only when installed (otherwise SDPA attention and chunked full-vocabulary CE); `step`/`schedule` optional (SFT checkpoints have neither); reports now record stage, attention backend, batch size, checkpoint SHA256. Scoring unchanged. | They failed on SFT checkpoints (`KeyError: 'step'`) and on machines without flash-attn. |
+| 2026-11-28 | One command per checkpoint | `sft/eval_checkpoint.py --checkpoint <pt> --expected-sha256 <sha> --out-dir runs/eval/<name> --split dev` runs dev (or test) assistant loss, prompt set, IFEval, frozen CE and retention with the frozen settings above, skips steps whose output exists, and writes `summary.json` (headline numbers, stop reasons, reply lengths, repetition-loop count, git state). `--conditions plain chat` for the base model. Diagnostic "repetition loop": one non-empty line occurring ≥ 5 times in a reply (chosen after seeing the pilot outputs, so descriptive only). Tests: `tests/test_eval_checkpoint.py`. | Definition of done: single command per checkpoint, JSON output; the same command for every P2 checkpoint. |
 
 ## Results
 
@@ -176,7 +177,8 @@ Observations. These are measured numbers; the explanations are hypotheses that h
     (73% → 50%).
   - **Repetition loops.** 121 replies hit the token limit, and 67 of them repeat the same line at least 5
     times. `combination:repeat_prompt` falls from 28% to 0%: the pilot repeats a fragment in a loop instead
-    of repeating the request.
+    of repeating the request. Loops are not new with SFT: counted the same way over all replies
+    (`summary.json`), the base model loops in 45/509 IFEval replies (chat) and 258/509 (plain), the pilot in 73/509.
   - **Gains** on constraints where short, structured answers help: `number_bullet_lists` 10% → 42%,
     `forbidden_words` 6% → 27%, `constrained_response` 30% → 60%, `end_checker` 4% → 15%.
   - The base model's IFEval score is therefore partly an artefact of its length. For the report, base vs SFT
