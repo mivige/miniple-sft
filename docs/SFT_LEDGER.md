@@ -35,9 +35,25 @@ Input tokens = `len(ids) - 1` per conversation (P1's manifest counts `len(ids)`)
 
 ## Runs
 
-| Date | Run / job id(s) | Purpose | Data (manifest SHA256) | Commit | Command / SFT_ARGS | Seed | Input tokens (non-pad) | Loss tokens | GPU-h | Result (dev assistant loss) | Decision |
+All runs: `sbatch slurm/sft_train.sh`, defaults of `sft_train.py` unless listed (tokens/update 65,536, microbatch 16,384, warmup 2%, cooldown 30% to 0, Muon wd 0, clip 1.0, FP16, `--chat-token-init mean`, `--loss-on assistant`). LR "k×" = AdamW `--lr` 6e-4·k and Muon `--muon-lr` 8e-4·k (pretraining peaks). Dev = all 2,000 dev conversations (1,254,252 loss tokens). GPU-h from `sacct` Elapsed (1 GPU). Hardware Quadro RTX 6000.
+
+| Date | Run / job id(s) | Purpose | Data | Commit | SFT_ARGS | Seed | Input tokens (non-pad) | Loss tokens | GPU-h | Result (final dev assistant loss) | Decision |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | | | | |
+| 2026-11-27 | gpu checks / 1072456 | GPU checks | mock | 0be1c69 | — | — | — | — | 0.00 | FAILED: packages missing in env | fixed env |
+| 2026-11-27 | gpu checks / 1072466 | GPU checks, overfit-10, smoke | mock | 0be1c69 | see `slurm/sft_gpu_checks.sh` | 1337 | — | — | 0.17 | all checks pass (see Checks) | trainer OK |
+| 2026-11-27 | test_resume / 1072482 → 1072483 | save-on-signal + resume on the cluster | data/sft | f8469d5 | `--max-train-conversations 50000 --eval-interval 0`, `--time` 12 / 20 min | 1337 | — | — | 0.37 | signal → saved at update 55 → resumed at 55/590 → signal → saved at 234 | resume OK; run deleted |
+| 2026-11-27 | pilot150k_lr0.3x / 1072486, pilot100k_ep1 / 1072487, pilot100k_ep2 / 1072488 | (pilots) | data/sft | f8469d5 | as below | 1337 | 0 | 0 | 0.00 | FAILED at start: node125 has no `/etc/anaconda3` | resubmitted with `--exclude=node125` |
+| 2026-11-27 | pilot150k_lr0.03x / 1072484 | LR pilot | data/sft, 150k subset | f8469d5 | `--max-train-conversations 150000 --eval-interval 200 --lr 1.8e-5 --muon-lr 2.4e-5` | 1337 | 116,929,525 | 95,713,309 | 2.31 | 1.34580 | — |
+| 2026-11-27 | pilot150k_lr0.1x / 1072485 | LR pilot | data/sft, 150k subset | f8469d5 | `... --lr 6e-5 --muon-lr 8e-5` | 1337 | 116,929,525 | 95,713,309 | 2.32 | 1.25384 | — |
+| 2026-11-27 | pilot150k_lr0.3x / 1072497 | LR pilot | data/sft, 150k subset | f8469d5 | `... --lr 1.8e-4 --muon-lr 2.4e-4` | 1337 | 116,929,525 | 95,713,309 | 2.29 | **1.21063** (sha256 b6138e9e…7065) | best so far, at grid edge → extend grid (0.6×, 1×) |
+| 2026-11-27 | pilot100k_ep1 / 1072498 | epochs pilot | data/sft, 100k subset | f8469d5 | `--max-train-conversations 100000 --eval-interval 200 --lr 6e-5 --muon-lr 8e-5 --epochs 1` | 1337 | 77,900,855 | 63,750,780 | 1.57 | 1.29116 | — |
+| 2026-11-28 | pilot100k_ep2 / 1072499 | epochs pilot | data/sft, 100k subset | f8469d5 | `... --epochs 2` | 1337 | 155,801,710 | 127,501,560 | 3.02 | 1.24147 | 2 epochs better at 0.1× → repeat at 0.3× |
+| 2026-11-28 | pilot150k_lr0.6x / 1072548 | LR pilot (grid extension) | data/sft, 150k subset | f8469d5 | `... --lr 3.6e-4 --muon-lr 4.8e-4` | 1337 | | | | running | |
+| 2026-11-28 | pilot150k_lr1x / 1072549 | LR pilot (grid extension) | data/sft, 150k subset | f8469d5 | `... --lr 6e-4 --muon-lr 8e-4` | 1337 | | | | running | |
+| 2026-11-28 | pilot100k_ep1_lr0.3x / 1072550 | epochs pilot | data/sft, 100k subset | f8469d5 | `--max-train-conversations 100000 --eval-interval 200 --lr 1.8e-4 --muon-lr 2.4e-4 --epochs 1` | 1337 | | | | running | |
+| 2026-11-28 | pilot100k_ep2_lr0.3x / 1072551 | epochs pilot | data/sft, 100k subset | f8469d5 | `... --epochs 2` | 1337 | | | | running | |
+
+Measured throughput (pilots): ~15.2k non-padding input tokens/s, padding 18.8%, peak 18.2 GiB allocated / 19.1 GiB reserved, 0 skipped updates; dev evaluation 24.5 s.
 
 ## GPU calendar
 
