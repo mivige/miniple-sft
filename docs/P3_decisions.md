@@ -61,6 +61,135 @@ Unit tests: `python -m unittest tests.test_eval_assistant_loss -v` (5/5 OK): shi
 `sft_pilot150k_lr0.3x`: 1.210605 (FP32). The base model was never trained on the chat tokens, which
 include the `<|assistant_end|>` targets.
 
+### 50B base model: IFEval, plain condition (2026-11-28)
+
+`sft/eval_ifeval.py --checkpoint baselines/50b/final_l3_mix.pt --condition plain --out-dir runs/eval/base50b/ifeval_plain --workers 6`
+(frozen subset, 509 prompts / 782 instructions; greedy FP32, max_new_tokens 1280; RTX 5070, 6 processes,
+13:22–15:30, wall 7,707 s; 560,438 generated tokens). Code = commit `92c015a` (generator and script SHA256 in
+`settings.json`; the subset hash recorded there is the CRLF one, see "Line endings").
+
+| Prompt-level strict | Instruction-level strict | Prompt-level loose | Instruction-level loose |
+|---|---|---|---|
+| 22.40% (114/509) | 34.53% (270/782) | 24.36% | 36.45% |
+
+Stops: 422 at the 1280-token limit, 63 at `<|bos|>`, 24 at the stop string `"\nUser:"`; the base model almost
+never ends its reply. Per-type strict accuracy in `results.json`. Outputs: `runs/eval/base50b/ifeval_plain/`.
+
+### 50B base model: IFEval, chat condition (2026-11-28)
+
+`sft/eval_ifeval.py --checkpoint baselines/50b/final_l3_mix.pt --condition chat --out-dir runs/eval/base50b/ifeval_chat --workers 6`
+(same subset, now hashed with LF endings: `cc24fca9…89a2`; greedy FP32, max_new_tokens 1280; RTX 5070, 6 processes,
+15:46–17:56, wall 7,787 s; 578,393 generated tokens). Generator `6bfbb2f4…`, script `8a1ec424…`, chat template
+`b0dc0cf5…` (= the files in commit `1d9953c`).
+
+| Condition | Prompt-level strict | Instruction-level strict | Prompt-level loose | Instruction-level loose |
+|---|---|---|---|---|
+| plain | 22.40% (114/509) | 34.53% (270/782) | 24.36% (124/509) | 36.45% (285/782) |
+| chat | 22.00% (112/509) | 34.65% (271/782) | 24.17% (123/509) | 36.83% (288/782) |
+
+Stops (chat): 442 at the 1280-token limit, 67 at `<|bos|>`, 0 at `<|assistant_end|>`: the base model never
+emits the end-of-turn token it has never seen. The two conditions are equal within noise in aggregate (2 prompts, 1
+instruction), but not per type: chat is better on `combination:two_responses` (38% vs 5%) and `keywords:existence`
+(84% vs 65%), worse on `keywords:frequency` (43% vs 64%) and `keywords:forbidden_words` (6% vs 20%). Easy types for the base model in both: `detectable_format:title`, `keywords:existence`,
+`detectable_content:postscript`; near 0: `change_case:english_capital`, `detectable_format:json_format`,
+`startend:quotation`, `startend:end_checker`, `length_constraints:nth_paragraph_first_word` (per-type numbers in
+each `results.json`). Outputs: `runs/eval/base50b/ifeval_chat/`.
+
+### 50B base model: full table (2026-11-28)
+
+Checkpoint `baselines/50b/final_l3_mix.pt` (SHA256 `957249a4…7898`), P3 setup on the local RTX 5070. Each row
+links to its section above.
+
+| Metric | Value | Setup |
+|---|---|---|
+| IFEval prompt-level strict, plain / chat | 22.40% / 22.00% | 509 prompts, greedy FP32, 1280 tokens |
+| IFEval instruction-level strict, plain / chat | 34.53% / 34.65% | 782 instructions |
+| IFEval prompt-level loose, plain / chat | 24.36% / 24.17% | |
+| IFEval instruction-level loose, plain / chat | 36.45% / 36.83% | |
+| Preregistered set (60 prompts) | generated, scored blind later | plain and chat, 512 tokens; see rubric |
+| Dev assistant-token loss | 1.887878 | 1,254,252 tokens, FP32 |
+| HellaSwag `acc_norm` | 39.29% | full set, BF16, SDPA |
+| PIQA `acc` | 67.74% | full set |
+| ARC-Easy `acc` | 58.33% | full set |
+| ARC-Challenge `acc_norm` | 28.07% | full set |
+| Frozen CE | 2.799782 | 128 × 2048, BF16, batch 4, chunked CE |
+
+The preregistered set is the only cell still open, and it stays open on purpose: the base outputs are scored
+in the same blind sheet as the SFT outputs.
+
+### 50B base model: retention and frozen CE, sanity check against `docs/BASELINE.md` (2026-11-28)
+
+Commands (code = commit `92c015a`; RTX 5070, torch 2.8.0+cu128, SDPA attention, no FlashAttention/Liger):
+`scripts/evaluate_loss.py --checkpoint baselines/50b/final_l3_mix.pt --out runs/eval/base50b/frozen_ce.json --batch-size 4`
+(BF16 autocast, chunked full-vocabulary CE, 128 × 2048 frozen validation, SHA256 `cd9b0e5c…81a8`) and
+`scripts/evaluate.py --checkpoint baselines/50b/final_l3_mix.pt --data-dir baselines/validation --out runs/eval/base50b/retention.json --batch-size 16`
+(BF16 autocast, zero-shot, full sets, no `--limit`, 0 truncated requests).
+
+| Metric | P3 (SDPA, BF16) | `docs/BASELINE.md` | Difference | Baseline stderr |
+|---|---|---|---|---|
+| Frozen CE | 2.799782 | 2.799718 | +0.000064 | — |
+| HellaSwag `acc_norm` (10,042) | 39.29% | 39.23% | +0.07 pp | 0.49 pp |
+| PIQA `acc` (1,838) | 67.74% | 67.95% | −0.22 pp (4 items) | 1.09 pp |
+| ARC-Easy `acc` (2,376) | 58.33% | 58.38% | −0.04 pp (1 item) | 1.01 pp |
+| ARC-Challenge `acc_norm` (1,172) | 28.07% | 27.65% | +0.43 pp (5 items) | 1.31 pp |
+
+Sanity check passed: every difference is far below one standard error. The numbers are not bit-identical
+because SDPA and FlashAttention/Liger round differently in BF16, which flips a few near-tied choices. Therefore
+base and SFT checkpoints are always compared under this same P3 setup (base re-run here), never against the
+`BASELINE.md` numbers directly.
+
+### 50B base model: preregistered set generations (2026-11-28)
+
+`sft/chat_generate.py --checkpoint baselines/50b/final_l3_mix.pt --in sft/eval_sets/prompt_set.jsonl --out runs/eval/base50b/prompt_set_{plain,chat}.jsonl --condition {plain,chat} --max-new-tokens 512`
+(greedy FP32, 15:34–15:46). Stops, plain: 33 at the limit, 22 at `"\nUser:"`, 5 at `<|bos|>`; chat: 56 at the limit,
+4 at `<|bos|>`. Not scored yet: they are scored blind together with the SFT outputs (`sft/blind_sheet.py`), so
+nobody scores the base outputs knowing which model wrote them.
+
+### P2 pilot `sft_pilot150k_lr0.3x`: dev evaluation (2026-11-28)
+
+A pilot, not a final checkpoint, so dev only and no test split. Checkpoint `data/final.pt`, SHA256 `b6138e9e…7065`.
+The commands are the same as for the base model, with output in `runs/eval/pilot150k_lr0.3x/`. IFEval runs in the
+chat condition only, because that is the condition the SFT model is trained for. It ran 18:00–18:48 (wall
+2,861 s, 217,565 generated tokens). The other runs: prompt set 17:57–18:00, frozen CE and retention 18:47–18:50.
+
+| Metric | Base (P3 setup) | Pilot | Difference |
+|---|---|---|---|
+| Dev assistant-token loss (FP32) | 1.887878 | 1.210605 | −0.677 |
+| IFEval prompt-level strict (chat) | 22.00% (112/509) | 16.50% (84/509) | −5.5 pp |
+| IFEval instruction-level strict | 34.65% (271/782) | 27.37% (214/782) | −7.3 pp |
+| IFEval prompt-level loose | 24.17% | 17.88% | −6.3 pp |
+| IFEval instruction-level loose | 36.83% | 29.80% | −7.0 pp |
+| HellaSwag `acc_norm` | 39.29% | 36.59% | −2.70 pp (stderr 0.48) |
+| PIQA `acc` | 67.74% | 64.64% | −3.10 pp (stderr 1.12) |
+| ARC-Easy `acc` | 58.33% | 53.11% | −5.22 pp (stderr 1.02) |
+| ARC-Challenge `acc_norm` | 28.07% | 26.62% | −1.45 pp (stderr 1.29) |
+| Frozen CE | 2.799782 | 3.290117 | +0.490 |
+
+Observations. These are measured numbers; the explanations are hypotheses that have not been tested yet.
+
+- **Turn ending is learned.** On IFEval, 388/509 replies stop at `<|assistant_end|>`; the base model stopped at it
+  0 times. On the preregistered set, 57/60 replies stop there. The median reply is 161 new tokens, against 1,280
+  for the base model.
+- **IFEval drops**, and the drop comes from two different effects:
+  - **Length.** The base model writes 1,280 tokens of continuation almost every time. That passes inclusion
+    checks by chance, for example `keywords:existence` (84% → 27%) and `detectable_content:postscript`
+    (73% → 50%).
+  - **Repetition loops.** 121 replies hit the token limit, and 67 of them repeat the same line at least 5
+    times. `combination:repeat_prompt` falls from 28% to 0%: the pilot repeats a fragment in a loop instead
+    of repeating the request.
+  - **Gains** on constraints where short, structured answers help: `number_bullet_lists` 10% → 42%,
+    `forbidden_words` 6% → 27%, `constrained_response` 30% → 60%, `end_checker` 4% → 15%.
+  - The base model's IFEval score is therefore partly an artefact of its length. For the report, base vs SFT
+    on IFEval should be shown together with the stop reasons and reply lengths.
+- **Clear forgetting.** Frozen CE rises by 0.49. Three benchmarks drop by 2.8–5.6 stderr; ARC-Challenge drops by
+  1.1 stderr.
+- **Hypotheses to pass on to P2** (P3 cannot test them on this checkpoint alone): the learning rate, the number
+  of steps, or the absence of pretraining data in the mix. The repetition loops come from greedy decoding,
+  which stays the frozen decoding rule; P2 could still look at them in the training data and the loss curve.
+
+Outputs: `runs/eval/pilot150k_lr0.3x/{prompt_set_chat.jsonl, ifeval_chat/, frozen_ce.json, retention.json}`.
+`runs/eval/pilot150k_lr0.3x_dev_loss_fp32.json` (dev loss, from the cross-check).
+
 ### Outputs seen before freezing the preregistered set
 
 Smoke tests of the generator, not part of any set: P2's pilot and the base model on "Write a short list of
@@ -70,7 +199,7 @@ output on the preregistered prompts and no SFT output on IFEval was generated be
 
 ## Open points
 
-- Retention scripts: fixed (see Decisions); still to run on the base model and to compare with `docs/BASELINE.md`.
+- Blind scoring of the preregistered set: waits for the first SFT outputs (base + SFT in the same sheet).
 - IFEval subset and preregistered set to be sent to P1 (decontamination of train) and P2 (before the final runs).
 - `tests/test_evaluate_loss.py` fails on Windows only at cleanup (`WinError 32`: the temporary `val.bin` is still memory-mapped when `TemporaryDirectory` deletes it); its assertions pass. Pre-existing, unrelated to the P3 changes.
 - Requested by P2: send the frozen IFEval subset and preregistered prompt set to P1 (decontamination) and P2 before the final runs; tell P2 when GPU slots are needed and for how long (max 4 concurrent jobs).
