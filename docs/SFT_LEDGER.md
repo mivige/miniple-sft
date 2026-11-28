@@ -32,6 +32,7 @@ Input tokens = `len(ids) - 1` per conversation (P1's manifest counts `len(ids)`)
 | 1072473 | CPU unit tests (`STEP=tests`) | 68/68 OK |
 | 1072464 | Chat-token embeddings of the 50B checkpoint | 8 unused special tokens untrained (see `docs/SFT_TRAINER.md`); `<\|bos\|>` trained |
 | 1072466 | GPU checks on mock (node111, Quadro RTX 6000) | FP16 vs FP32 dev loss 1.96600 vs 1.96575; padding rel. loss diff 2.4e-5; Newton–Schulz FP16 rel. diff ≤ 0.42% (BF16 ≤ 3.3%); fwd+bwd worst case 15.3k positions/s at 16,384 tokens/microbatch (18.1 GiB), OOM at 32,768; overfit-10 train loss 1.87 → 0.0008; smoke 30 updates dev 1.958 → 1.798. GPU time 10 min |
+| — (P3) | Cross-check with P3's independent evaluator (`sft/eval_assistant_loss.py`: one conversation per forward, no padding, CE on full logits), RTX 5070, on `pilot150k_lr0.3x/final.pt` (sha256 b6138e9e…7065, verified) and `data/sft/dev.jsonl` (sha256 = manifest) | P3: FP16 1.210638, FP32 (no TF32) 1.210605, 1,254,252 loss tokens; ours (FP16, padded batches, chunked CE) 1.21063 → match, same token count |
 
 ## Runs
 
