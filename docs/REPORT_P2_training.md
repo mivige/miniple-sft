@@ -1,0 +1,227 @@
+# Training and cost (Track E) – draft, P2
+
+Draft of the training part of the team report (`templates/REPORT.md`). The method and the commands go into
+*Method* and *Reproduction*, the tables into *Results*, the cost and the caveats into *Cost and limitations*.
+Status on 2026-11-29:
+- pilots and the three seed-1337 final runs are complete;
+- seeds 1338/1339 and the full-data LR 0.1× probe are queued (cells marked "pending").
+
+Every training number comes from `docs/SFT_LEDGER.md`, which is taken from the cluster logs, `metrics.jsonl` and
+`sacct`. Evaluation numbers come from P3 (`docs/P3_decisions.md`, `docs/REPORT_P3_evaluation.md`) and are
+marked as P3's.
+
+## 1. Training setup
+
+**Starting point.** The supplied 50B base model `baselines/50b/final_l3_mix.pt`, SHA256
+`957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898`. It was pretrained on 49,999,872,000
+tokens. That budget is inherited and reported separately: it is not part of the SFT totals below.
+- Only `model` and `model_config` are loaded.
+- The pretraining optimizer, schedule, RNG and loader state are discarded.
+- A fresh optimizer and schedule start at update 0.
+
+**Parameters.** Full fine-tuning with no adapters and no extra parameters:
+- total = trainable = deployed = 146,496,016;
+- this lies inside the band 131,846,415–161,145,617;
+- the tied embedding is counted once, the PLE table and the attention sinks are included;
+- the count is checked by `tests/test_sft_train.py` and logged in every `metadata.json`.
+
+The output checkpoint has the base format plus SFT metadata (`{"model", "model_config", "sft"}`). It loads like
+the base model.
+
+**Chat tokens.** The four chat tokens 32760–32763 were never trained in the base model:
+- their token rows are nearly identical (norm ≈ 5.44, cosine 0.92 to their mean);
+- their PLE rows are still at initialization norm (≈ 0.68, against 14.08 ± 1.71 for ordinary rows);
+- source: job 1072464, `sft/inspect_chat_embeddings.py`.
+
+Before the first update, their rows in the token embedding and in the PLE table are set to
+mean(ordinary rows) + N(0, (0.1·std)²), with the noise seeded by `--seed`. The rows before and after are logged
+in `metadata.json`.
+
+**Objective and batching** (`sft_train.py`, `sft/sft_data.py`):
+- **Template and shift.** P1's template `sft/chat_template.render`, with `x = ids[:-1]` and `y = ids[1:]`; the
+  loss is computed where `mask[1:] == 1`.
+- **Rows.** One conversation per row, right padding and no packing, so attention never crosses conversations.
+- **Updates.**
+  - Each update holds ≥ 65,536 non-padding input tokens, from a seeded shuffle per epoch.
+  - Inside each update, conversations are sorted by length and cut into microbatches of ≤ 16,384 padded
+    positions, with lengths rounded up to 64.
+- **Loss.** Σ CE over the loss positions of the whole update / number of loss positions in the update, so
+  every supervised token has the same weight and accumulation equals one large batch.
+- **Modes.** `--loss-on assistant` (control, treatment B) supervises assistant content + `<|assistant_end|>`;
+  `--loss-on all` (treatment A) supervises every non-padding target.
+- **Dev metric.** Dev loss is always the assistant-token loss, whatever the training mode.
+
+**Optimizer and schedule.**
+- `MuonAdamW` from `muon.py`, with the same parameter groups as pretraining:
+  - Muon for hidden matrices;
+  - AdamW for embeddings, norms and sinks.
+- β = (0.9, 0.95), weight decay 0, gradient clip 1.0.
+- `train.wsd_lr`: 2% linear warmup, constant, then linear decay to 0 over the last 30%.
+- LR "k×" means AdamW 6e-4·k and Muon 8e-4·k, i.e. k times the pretraining peaks.
+
+**Precision and hardware.** Quadro RTX 6000 (Turing, sm_75, 24 GB) on the department SLURM cluster.
+- FP16 autocast with `GradScaler` (Turing has no BF16) and FP32 master weights.
+- Newton–Schulz in FP16 and SDPA attention (no FlashAttention-2 on Turing).
+- 0 updates were skipped by the scaler in any pilot or final run.
+
+**Token accounting** (`docs/PROTOCOL.md`, *What counts as a token*):
+- logged separately: non-padding input tokens (`len(ids) − 1` per conversation), loss tokens, padded
+  positions, and replayed updates after an interruption;
+- every final run is exactly one epoch, so exposures = input tokens;
+- padding is about 19% of the processed positions and is not counted as data.
+
+## 2. Correctness checks (before any pilot)
+
+| Check | Job | Result |
+|---|---|---|
+| Unit tests on CPU, tiny model (`tests/test_sft_train.py`, `tests/test_make_train_variant.py`): shift and mask, padding and batchmate invariance, accumulation vs one batch (incl. explicit logits), empty mask, overfit, chat-token init, parameter inventory, resume = uninterrupted, changed configuration / wrong base hash rejected | 1072473 | 68/68 OK |
+| FP16 vs FP32 dev loss, real model (mock dev) | 1072466 | 1.96600 vs 1.96575 |
+| Padding invariance under FP16, real model | 1072466 | relative loss difference 2.4e-5 |
+| Newton–Schulz FP16 vs FP32 on the real shapes | 1072466 | ≤ 0.42% |
+| Overfit 10 conversations | 1072466 | train loss 1.87 → 0.0008 |
+| Save on SIGUSR1 + resume on the cluster | 1072482 → 1072483 | saved at update 55, resumed at 55, saved again at 234 |
+| Cross-check with P3's independent evaluator (one conversation per forward, no padding, full logits) | P3 | pilot 0.3×: P3 1.210638 (FP16) / 1.210605 (FP32) vs ours 1.21063; final control: P3 1.117627 (FP32) vs ours 1.11764; same 1,254,252 loss tokens |
+
+## 3. Pilots (dev only, seed 1337, `data/sft` before decontamination, commit `f8469d5`)
+
+Learning rate: 150,000 train conversations × 1 epoch (116,929,525 input / 95,713,309 loss tokens each).
+
+| LR | AdamW / Muon | Dev assistant loss | GPU-h | Frozen CE (P3) |
+|---|---|---|---|---|
+| 0.03× | 1.8e-5 / 2.4e-5 | 1.34580 | 2.31 | 2.954 |
+| 0.1× | 6e-5 / 8e-5 | 1.25384 | 2.32 | 3.068 |
+| **0.3×** | 1.8e-4 / 2.4e-4 | **1.21063** | 2.29 | 3.290 |
+| 0.6× | 3.6e-4 / 4.8e-4 | 1.22402 | 2.25 | 3.523 |
+| 1× | 6e-4 / 8e-4 | 1.25751 | 2.24 | 3.723 |
+
+Base model frozen CE: 2.800 (P3).
+
+Epochs: 100,000 train conversations.
+
+| LR | 1 epoch | 2 epochs |
+|---|---|---|
+| 0.1× | 1.29116 (77.9M input tokens, 1.57 GPU-h) | 1.24147 (155.8M, 3.02 GPU-h) |
+| 0.3× | 1.24692 (77.9M, 1.50 GPU-h) | 1.21108 (155.8M, 2.98 GPU-h) |
+
+**Decision, taken on dev loss only before any final run: LR 0.3×, 1 epoch on the full train set.**
+- **LR.** The dev minimum lies inside the grid, at 0.3×.
+- **Epochs.** A second epoch helps on 100k conversations. But 150k × 1 epoch (116.9M tokens, 1.21063) matches
+  100k × 2 epochs (155.8M tokens, 1.21108), so fresh data is worth at least as much as repetition. The full
+  train set is 3.1× the 150k pilot.
+
+The frozen-CE column was measured by P3 *after* the choice. It shows that forgetting grows steadily with LR,
+which dev loss alone does not see (§6).
+
+## 4. Final runs (seed 1337, commit `4d67ab1`, LR 0.3×, 1 epoch)
+
+**Data.** P1's `data/sft` after decontamination against P3's evaluation sets (`sft/eval_decontam.py`, match
+file `bb4132f3…c4dc`).
+- `data/sft_decontam` removes 483 train conversations, mostly constraint boilerplate: `train.jsonl` sha256
+  `ed5e4b27…241e`, identical to P1's.
+- Treatment B additionally drops the remaining 32,639 `smol-contraints` train conversations.
+- dev and test are byte-identical in all data directories.
+
+| Run | Data | Train conversations | Input tokens (non-pad) | Loss tokens | GPU-h | Dev loss (ours, FP16) | Test loss (P3) | SHA256 |
+|---|---|---|---|---|---|---|---|---|
+| Control | `data/sft_decontam` | 468,488 | 365,235,934 | 298,951,846 | 6.93 | 1.11764 | 1.11423 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
+| Treatment A: loss on all tokens | `data/sft_decontam` | 468,488 | 365,235,934 | 365,235,934 (of which 298,951,846 assistant) | 7.02 | 1.11985 | 1.11682 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
+| Treatment B: no smol-contraints | `data/sft_decontam_no_smol-contraints` | 435,849 | 358,241,197 | 294,562,082 | 6.72 | 1.12619 | 1.12037 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
+| Control, seeds 1338 / 1339 | `data/sft_decontam` | 468,488 | pending | pending | pending | pending | pending | pending |
+| Treatment A, seeds 1338 / 1339 | `data/sft_decontam` | 468,488 | pending | pending | pending | pending | pending | pending |
+| Treatment B, seeds 1338 / 1339 | `data/sft_decontam_no_smol-contraints` | 435,849 | pending | pending | pending | pending | pending | pending |
+| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | `data/sft_decontam` | 468,488 | pending | pending | pending | pending | pending | pending |
+
+**Common features of the three runs:**
+- Each finished in one job: no interruption and no replayed updates.
+- Throughput end to end, including evaluations and checkpointing: about 14.6k non-padding input tokens/s.
+- Peak memory in the pilots: 18.2–18.5 GiB allocated, 19.1 GiB reserved, out of 24 GiB.
+- Dev evaluation of all 2,000 conversations took 24.5 s.
+
+**Dev loss for treatment B.** It is not a neutral comparison: dev still contains `smol-contraints`
+conversations, which B never trained on. B is compared on P3's metrics.
+
+Curves of train and dev loss against input tokens (from `metrics.jsonl`): pending.
+
+P3's evaluation summary, all on seed 1337 (details in `docs/REPORT_P3_evaluation.md`):
+
+| Run | IFEval prompt strict | McNemar vs control | Frozen CE |
+|---|---|---|---|
+| Base model | 22.00% | p = 0.48 | 2.800 |
+| Control | 20.24% | — | 3.452 |
+| Treatment A | 21.41% | p = 0.53 | 3.332 |
+| Treatment B | 9.82% | p = 1e-9 | 3.449 |
+
+The four retention benchmarks lose 2–8 points against the base model in every arm.
+
+## 5. Cost
+
+Units: GPU-hours = `sacct` Elapsed × 1 GPU (Quadro RTX 6000), summed over all segments, including failed
+jobs.
+
+| Item | GPU-h | Non-padding input tokens | Loss tokens |
+|---|---|---|---|
+| Checks (GPU checks 1072466, resume test 1072482/83) | 0.54 | not kept; resume-test run deleted, about 234 updates | — |
+| Failed jobs (1072456 env; 1072486–88 node without conda) | 0.00 (failed at start) | 0 | 0 |
+| Pilots, 9 runs | 20.48 | 1,052,052,755 | 861,071,225 |
+| Final runs, seed 1337, 3 runs | 20.67 | 1,088,713,065 | 958,749,862 |
+| Seeds 1338/1339 (6 runs) and LR 0.1× probe | pending | pending | pending |
+| **Total so far** | **41.69** | **2,140,765,820** (+ checks) | **1,819,821,087** |
+
+Loss tokens in the final-run row include treatment A's all-token targets.
+
+**CPU jobs.** Data preparation, caches, tests, decontamination and the variant ran as CPU-only jobs, with no
+GPU-hours. Their elapsed times: decontamination 0:20:59 (1072713), variant 0:09:47 (1072714); the others are
+pending from `sacct`.
+
+**Inherited cost.** The base model's 49,999,872,000 pretraining tokens, which are not part of these totals.
+
+**P3's evaluation** runs on P3's own RTX 5070 and is not part of these GPU-hours.
+
+## 6. Limitations (training side)
+
+- **One seed so far.** Arm differences in dev and test loss (0.002–0.009) are smaller than the unknown seed
+  spread until seeds 1338/1339 are in.
+- **Tuning budget not matched.** The LR and the number of epochs were tuned once, with the control recipe, on
+  data before decontamination, and reused unchanged for treatments A and B. Neither treatment was tuned
+  separately.
+- **LR choice and forgetting.**
+  - The LR was chosen on dev assistant loss only.
+  - Frozen CE, measured afterwards, rises steadily with LR (2.954 at 0.03× → 3.723 at 1×).
+  - At the chosen 0.3× the final control rises from 2.800 to 3.452.
+  - Because test results have now been seen, the final LR is **not** changed. The full-data 0.1× run is
+    reported as a separate forgetting probe.
+- **Schedule length.** The LR optimum was measured on 1,771-update pilots and not re-measured at the
+  full-data run length.
+- **FP16 instead of BF16** (hardware). The loss difference against FP32 was checked (1.96600 vs 1.96575;
+  P3: 1.117627 FP32 vs our 1.11764 FP16).
+- **Pilot data.** The pilots used `data/sft` before decontamination, which differs by 483 train conversations
+  (0.1%).
+
+**Next experiment** to resolve the largest uncertainty, the dev-loss/forgetting trade-off: the full-data
+control at LR 0.1× (queued). If forgetting stays large at a dev loss close to the control, mix pretraining data
+into SFT. That second step is a new, separately labelled data-mixture change and is not part of the current
+comparison.
+
+## 7. Reproduction (training)
+
+All jobs are submitted from the repo root on the cluster submitter. The environment setup is in
+`docs/SFT_TRAINER.md`.
+
+```bash
+STEP=decontam sbatch slurm/sft_cpu.sh                         # data/sft -> data/sft_decontam + cache
+STEP=variant SRC=data/sft_decontam sbatch slurm/sft_cpu.sh    # -> data/sft_decontam_no_smol-contraints
+LR="--lr 1.8e-4 --muon-lr 2.4e-4"
+RUN_NAME=final_control      DATA_DIR=data/sft_decontam SFT_ARGS="$LR"                 sbatch slurm/sft_train.sh
+RUN_NAME=final_trtA_allloss DATA_DIR=data/sft_decontam SFT_ARGS="$LR --loss-on all"   sbatch slurm/sft_train.sh
+RUN_NAME=final_trtB_nosmolc DATA_DIR=data/sft_decontam_no_smol-contraints SFT_ARGS="$LR" sbatch slurm/sft_train.sh
+# seeds 1338/1339: same commands with SEED_BASE=1337 sbatch --array=1-2 ...
+# dev/test loss of any checkpoint:
+python -u sft_train.py --data-dir data/sft_decontam --eval-only --eval-checkpoint runs/<run>/final.pt --eval-split dev
+```
+
+**Artifacts.** For each run, `runs/<run>/` holds:
+- `config.json`, `metrics.jsonl`, `train.log`;
+- `final.pt`, `final.pt.sha256`, `metadata.json`;
+- SLURM logs in `logs/sft_train_<jobid>.{out,err}`.
+
+Data manifests are in `data/<dir>/manifest.json`.
