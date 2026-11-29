@@ -23,6 +23,8 @@ Input tokens = `len(ids) - 1` per conversation (P1's manifest counts `len(ids)`)
 |---|---|---|---|---|---|---|
 | `data/sft` (control, treatment A) | 1072474 | 468,971 | 365,370,589 | 299,032,421 | 2,000 / 1,254,252 | 2,000 / 1,269,667 |
 | `data/sft_no_smol-contraints` (treatment B) | 1072476 | 435,852 (−33,119 smol-contraints, train only) | 358,243,366 | 294,564,035 | identical to `data/sft` | identical to `data/sft` |
+| `data/sft_decontam` (**final control, treatment A**): `sft/eval_decontam.py`, match file `bb4132f3…c4dc` | 1072713 | 468,488 (−483: smol-contraints 480, smol-magpie-ultra-short 2, everyday-conversations 1; train only; `train.jsonl` sha256 `ed5e4b27…241e` = P1's) | 365,235,934 | 298,951,846 | identical to `data/sft` (4 matches left, all smol-contraints) | identical to `data/sft` (1 match left) |
+| `data/sft_decontam_no_smol-contraints` (**final treatment B**) | 1072714 | 435,849 (−32,639 remaining smol-contraints) | 358,241,197 | 294,562,082 | identical to `data/sft` | identical to `data/sft` |
 | `data/sft_mock` (development only) | 1072463 | 160 | 133,475 | 109,523 | 40 / 22,612 | 40 / 9,341 |
 
 ## Checks
@@ -53,6 +55,12 @@ All runs: `sbatch slurm/sft_train.sh`, defaults of `sft_train.py` unless listed 
 | 2026-11-28 | pilot150k_lr1x / 1072549 | LR pilot (grid extension) | data/sft, 150k subset | f8469d5 | `... --lr 6e-4 --muon-lr 8e-4` | 1337 | 116,929,525 | 95,713,309 | 2.24 | 1.25751 (sha256 de5163f3…1980) | worse than 0.3× → **LR 0.3× chosen** |
 | 2026-11-28 | pilot100k_ep1_lr0.3x / 1072550 | epochs pilot | data/sft, 100k subset | f8469d5 | `--max-train-conversations 100000 --eval-interval 200 --lr 1.8e-4 --muon-lr 2.4e-4 --epochs 1` | 1337 | 77,900,855 | 63,750,780 | 1.50 | 1.24692 (sha256 f5e21512…7ecd) | — |
 | 2026-11-28 | pilot100k_ep2_lr0.3x / 1072551 | epochs pilot | data/sft, 100k subset | f8469d5 | `... --epochs 2` | 1337 | 155,801,710 | 127,501,560 | 2.98 | 1.21108 (sha256 232f861e…5e35) | 2nd epoch helps on 100k, but 150k × 1 epoch (1.21063, 25% fewer tokens) is as good → **1 epoch on full data chosen** |
+
+| 2026-11-28 | final_control / 1072715 (spare segment 1072716 not needed) | **final control** | data/sft_decontam | 4d67ab1 | `--lr 1.8e-4 --muon-lr 2.4e-4` | 1337 | 365,235,934 | 298,951,846 | 6.93 | 1.11764 (sha256 `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0`) | → P3 |
+| 2026-11-28 | final_trtA_allloss / 1072717 (spare 1072718 not needed) | **final treatment A**: loss on all tokens | data/sft_decontam | 4d67ab1 | `... --loss-on all` | 1337 | 365,235,934 | 365,235,934 | 7.02 | 1.11985 (sha256 `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94`) | → P3 |
+| 2026-11-28 | final_trtB_nosmolc / 1072719 (spare 1072720 not needed) | **final treatment B**: train without smol-contraints | data/sft_decontam_no_smol-contraints | 4d67ab1 | `--lr 1.8e-4 --muon-lr 2.4e-4` | 1337 | 358,241,197 | 294,562,082 | 6.72 | 1.12619 (sha256 `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a`) | → P3 |
+
+Final runs, seed 1337: dev assistant loss is a common yardstick only for control vs treatment A. For treatment B it is not neutral, since dev still contains smol-contraints conversations that B never trained on. One seed per arm, so differences of 0.002–0.009 are not yet evidence; the decision between arms comes from P3's evaluation.
 
 **Pilot decision (dev only, seed 1337).** LR grid on 150k × 1 epoch: 0.03× 1.34580, 0.1× 1.25384, **0.3× 1.21063**, 0.6× 1.22402, 1× 1.25751, so the minimum is inside the grid at 0.3× (`--lr 1.8e-4 --muon-lr 2.4e-4`). Epochs: a second pass over 100k conversations lowers dev loss (0.3×: 1.24692 → 1.21108; 0.1×: 1.29116 → 1.24147), but at a similar token count fresh data is at least as good as repetition (150k × 1 = 116.9M input tokens → 1.21063 vs 100k × 2 = 155.8M → 1.21108). The full train set is 3.1× the 150k pilot, so the final runs use **1 epoch** over all of `data/sft` (≈ 365M input tokens, ≈ 7 h). Caveat: the full run has ≈ 5,575 updates vs 1,771 in the pilot; the LR optimum was not re-measured at that length. Single seed per pilot; differences below ~0.005 are not treated as meaningful.
 
