@@ -143,6 +143,12 @@ def main(argv=None) -> int:
                                                     "--batch-size", "16"], out / "retention.log", f)
 
     # Summary of whatever outputs exist in out-dir (also from earlier invocations).
+    prev = out / "summary.json"
+    if prev.exists():
+        old = json.loads(prev.read_text(encoding="utf-8"))
+        if old.get("checkpoint_sha256") == ckpt_sha:  # keep the commands of earlier invocations
+            steps = {**old.get("steps", {}),
+                     **{k: v for k, v in steps.items() if v["status"] != "existing" or k not in old.get("steps", {})}}
     s: dict = {"checkpoint": str(args.checkpoint), "checkpoint_sha256": ckpt_sha, "split": args.split,
                "created_by": "python sft/eval_checkpoint.py " + " ".join(argv if argv is not None else sys.argv[1:]),
                "git": git_state(), "steps": steps, "results": {}}

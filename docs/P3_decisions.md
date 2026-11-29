@@ -192,6 +192,99 @@ Observations. These are measured numbers; the explanations are hypotheses that h
 Outputs: `runs/eval/pilot150k_lr0.3x/{prompt_set_chat.jsonl, ifeval_chat/, frozen_ce.json, retention.json}`.
 `runs/eval/pilot150k_lr0.3x_dev_loss_fp32.json` (dev loss, from the cross-check).
 
+### Final checkpoints: dev and test evaluation (2026-11-29)
+
+Checkpoints from P2 (seed 1337, commit `4d67ab1`, LR 1.8e-4 AdamW / 2.4e-4 Muon, 1 epoch;
+`docs/SFT_LEDGER.md`), SHA256 checked before each run:
+
+| Arm | Data | Loss on | SHA256 |
+|---|---|---|---|
+| control | `data/sft_decontam` | assistant tokens | `8932dd99…02cc0` |
+| treatment A | `data/sft_decontam` | all tokens | `72137962…21b94` |
+| treatment B | `data/sft_decontam` without `smol-contraints` | assistant tokens | `8267e6fe…cc7a` |
+
+Command (dev, then the test loss only, since the other metrics do not depend on the split):
+`sft/eval_checkpoint.py --checkpoint data/sft/sft_finals/<pt> --expected-sha256 <sha> --out-dir runs/eval/final_{control,trtA,trtB} --split dev`,
+then `... --split test --steps loss`. Dev and test of `data/sft_decontam` are byte-identical to `data/sft`
+(dev `1e9cd359…`, test `ac6c4ef1…`). RTX 5070, 11:03–14:23. IFEval wall time: 58 min (control), 64 min (A),
+54 min (B). Code: `sft/eval_checkpoint.py` as in commit `2ed2b84`. The only later change is the one that keeps
+the steps of earlier invocations in `summary.json`.
+
+| Metric | Base chat | Control | Treatment A | Treatment B |
+|---|---:|---:|---:|---:|
+| Dev assistant-token loss (FP32) | 1.887878 | 1.117627 | 1.119836 | 1.126170 |
+| P2's dev loss (FP16) | — | 1.11764 | 1.11985 | 1.12619 |
+| **Test assistant-token loss (FP32)** (1,269,667 tokens) | — | **1.114229** | **1.116815** | **1.120373** |
+| IFEval prompt-level strict | 22.00% (112) | 20.24% (103) | 21.41% (109) | 9.82% (50) |
+| IFEval instruction-level strict | 34.65% (271) | 31.71% (248) | 34.27% (268) | 19.18% (150) |
+| IFEval prompt-level loose | 24.17% | 21.81% | 23.58% | 11.20% |
+| IFEval instruction-level loose | 36.83% | 33.89% | 35.81% | 21.48% |
+| IFEval: stops at `<\|assistant_end\|>` / at the limit | 0 / 442 | 352 / 157 | 330 / 179 | 362 / 147 |
+| IFEval: median reply (tokens) / replies with a line repeated ≥ 5× | 1,280 / 45 | 245 / 102 | 287 / 128 | 184 / 89 |
+| Prompt set: stops at `<\|assistant_end\|>` (of 60) | 0 | 57 | 55 | 54 |
+| HellaSwag `acc_norm` | 39.29% | 35.91% | 36.71% | 35.79% |
+| PIQA `acc` | 67.74% | 63.55% | 63.17% | 63.06% |
+| ARC-Easy `acc` | 58.33% | 50.55% | 49.24% | 50.51% |
+| ARC-Challenge `acc_norm` | 28.07% | 25.94% | 26.45% | 25.60% |
+| Frozen CE | 2.7998 | 3.4519 | 3.3315 | 3.4489 |
+
+Benchmark standard errors are about 0.48 / 1.12 / 1.03 / 1.28 pp. The dev losses match P2's to within 1.5e-5.
+
+**Paired test on IFEval prompt-level strict** (exact McNemar, two-sided). Announced in the report draft
+before the final results; three comparisons, no correction applied:
+
+| Comparison | Only the first passes | Only the second passes | p |
+|---|---:|---:|---:|
+| control vs base (chat) | 60 | 69 | 0.48 |
+| control vs treatment A | 29 | 35 | 0.53 |
+| control vs treatment B | 66 | 13 | 1.1e-9 |
+| control vs pilot 0.3× | 47 | 28 | 0.037 |
+
+Observations, one seed per arm:
+
+- **Treatment B.** Removing `smol-contraints` from train halves IFEval (prompt strict 20.2% → 9.8%,
+  p ≈ 1e-9). Its loss on dev/test, retention and frozen CE are almost the same as the control's.
+  - The largest drops are on the format constraints that `smol-contraints` teaches with IFEval's own
+    templates: `detectable_format:title` 83% → 6%, `constrained_response` 70% → 10%,
+    `number_placeholders` 48% → 0%.
+  - So the IFEval ability of the SFT model comes almost entirely from that subset. This is expected, since
+    the subset is IFEval-style data. Decontamination removed the IFEval tasks from train, but the templates
+    are still shared with the evaluation.
+- **Treatment A vs control.** The all-token loss changes IFEval by +1.2 pp (p = 0.53, not significant).
+  Dev/test loss is slightly worse (+0.002 / +0.003); one seed, so this is not evidence yet. Frozen CE is
+  lower (3.33 vs 3.45), which is consistent with A also training on the user tokens, plain text closer to
+  pretraining. On the four benchmarks, A is within 1.3 pp of the control.
+- **Control vs base.** IFEval is not better than the base (20.2% vs 22.0%, p = 0.48), and the base's score is
+  partly a length artefact (section on the pilot). Forgetting is clear: −2.1 to −7.8 pp on the benchmarks
+  and frozen CE +0.65. Repetition loops: 102/509 against 45 for the base.
+
+### LR-grid pilots: forgetting vs learning rate (2026-11-29)
+
+Requested by P2. The pilots `pilot150k_lr{0.03,0.1,0.6,1}x` are the same recipe as `pilot150k_lr0.3x`:
+150k conversations of `data/sft`, 1 epoch, seed 1337, commit `f8469d5`. Their SHA256 are in `docs/SFT_LEDGER.md`
+or P2's message, all checked. Command: `sft/eval_checkpoint.py ... --steps loss frozen_ce retention`
+(no IFEval), output in `runs/eval/pilot150k_lr*/`, 14:23–14:38.
+
+| Checkpoint | LR (AdamW / Muon) | Dev loss (P3, FP32) | Frozen CE | HellaSwag | PIQA | ARC-E | ARC-C | Mean of 4 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Base | — | 1.88788 | 2.7998 | 39.29 | 67.74 | 58.33 | 28.07 | 48.36 |
+| pilot 0.03× | 1.8e-5 / 2.4e-5 | 1.34576 | 2.9540 | 39.35 | 66.87 | 55.60 | 28.33 | 47.54 |
+| pilot 0.1× | 6e-5 / 8e-5 | 1.25383 | 3.0677 | 38.67 | 66.16 | 55.51 | 26.19 | 46.63 |
+| pilot 0.3× | 1.8e-4 / 2.4e-4 | 1.21061 | 3.2901 | 36.59 | 64.64 | 53.11 | 26.62 | 45.24 |
+| pilot 0.6× | 3.6e-4 / 4.8e-4 | 1.22398 | 3.5226 | 34.53 | 61.97 | 49.24 | 26.19 | 42.99 |
+| pilot 1× | 6e-4 / 8e-4 | 1.25747 | 3.7231 | 32.68 | 61.32 | 46.04 | 25.26 | 41.32 |
+| final control (full data, 0.3×) | 1.8e-4 / 2.4e-4 | 1.11763 | 3.4519 | 35.91 | 63.55 | 50.55 | 25.94 | 43.99 |
+
+The dev losses match P2's FP16 values to within 5e-5.
+- **Forgetting grows with the learning rate.** It is monotone at every grid point on frozen CE (2.95 → 3.72)
+  and on the mean of the four benchmarks (47.5 → 41.3). Dev loss is lowest at 0.3×.
+- **There is a trade-off.** 0.1× costs +0.043 dev loss compared with 0.3×, and saves 0.22 frozen CE and
+  1.4 pp of mean benchmark accuracy.
+- **Training longer at the same LR also adds forgetting:** the full-data control has more than pilot 0.3×
+  (frozen CE 3.45 vs 3.29).
+- **ARC-C stays within 2.8 pp of the base everywhere**, at most about 2 standard errors, so it barely
+  separates the points.
+
 ### Outputs seen before freezing the preregistered set
 
 Smoke tests of the generator, not part of any set: P2's pilot and the base model on "Write a short list of
