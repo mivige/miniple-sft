@@ -10,6 +10,7 @@
 #                  e.g. STEP=variant SRC=data/sft_decontam sbatch slurm/sft_cpu.sh
 #   STEP=cache     token cache only for DATA_DIR (default data/sft)
 #   STEP=embed     inspect chat-token embeddings of the 50B checkpoint
+#   STEP=plots     loss curves of pilots and final runs -> runs/plots/ (from metrics.jsonl)
 #SBATCH --job-name=sft_cpu
 #SBATCH --partition=thesis
 #SBATCH --time=02:00:00
@@ -59,6 +60,8 @@ case "$STEP" in
   embed)
     python3 scripts/verify_artifacts.py --checkpoints 50b
     python -m sft.inspect_chat_embeddings --out runs/checks/chat_embeddings_50b.json ;;
+  plots)
+    python -m sft.plot_curves --runs-dir runs --out-dir runs/plots ;;
   *) echo "unknown STEP=$STEP"; exit 2 ;;
 esac
 echo "done $(date)"
