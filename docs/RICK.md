@@ -398,6 +398,9 @@ decontaminazione IFEval): branch → PR → merge.
 - **P2:** conferma di `mask[1:]`; taglio `ids[:-1]` o `ids`; packing o padding.
 - **P3:** ~~subset IFEval e prompt set congelati~~ (fatto il 2026-11-28, vedi sopra); decisione su `smol-contraints`.
 - **P2:** trattamento B (senza `smol-contraints`) da costruire da `data/sft_decontam`, non da `data/sft`.
+- **P3 (punto 3 del suo messaggio, 2026-11-28):** dopo i run finali, ~1 h insieme
+  per scegliere i failure case rappresentativi per il report (voce *After
+  integration* dell'issue).
 
 **(Superato)** Da fare prima di consegnare: committare lo script e rilanciarlo (il
 manifest registra il commit git e, al momento, una modifica non committata
