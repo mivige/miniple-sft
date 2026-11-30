@@ -2,9 +2,8 @@
 
 Draft of the training part of the team report (`templates/REPORT.md`). The method and the commands go into
 *Method* and *Reproduction*, the tables into *Results*, the cost and the caveats into *Cost and limitations*.
-Status on 2026-11-29:
-- pilots and the three seed-1337 final runs are complete;
-- seeds 1338/1339 and the full-data LR 0.1× probe are queued (cells marked "pending").
+Status on 2026-11-30: all training is complete (pilots, the three arms × seeds 1337/1338/1339, the full-data
+LR 0.1× probe). P3's evaluation of seeds 1338/1339 and of the probe is pending (cells marked "pending").
 
 Every training number comes from `docs/SFT_LEDGER.md`, which is taken from the cluster logs, `metrics.jsonl` and
 `sacct`. Evaluation numbers come from P3 (`docs/P3_decisions.md`, `docs/REPORT_P3_evaluation.md`) and are
@@ -62,7 +61,8 @@ in `metadata.json`.
 **Precision and hardware.** Quadro RTX 6000 (Turing, sm_75, 24 GB) on the department SLURM cluster.
 - FP16 autocast with `GradScaler` (Turing has no BF16) and FP32 master weights.
 - Newton–Schulz in FP16 and SDPA attention (no FlashAttention-2 on Turing).
-- 0 updates were skipped by the scaler in any pilot or final run.
+- Updates skipped by the scaler (non-finite gradients): 1 in `final_control_seed1338` (one of ≈ 5,575),
+  0 in every other pilot and final run.
 
 **Token accounting** (`docs/PROTOCOL.md`, *What counts as a token*):
 - logged separately: non-padding input tokens (`len(ids) − 1` per conversation), loss tokens, padded
@@ -112,7 +112,7 @@ Epochs: 100,000 train conversations.
 The frozen-CE column was measured by P3 *after* the choice. It shows that forgetting grows steadily with LR,
 which dev loss alone does not see (§6).
 
-## 4. Final runs (seed 1337, commit `4d67ab1`, LR 0.3×, 1 epoch)
+## 4. Final runs (seeds 1337/1338/1339, code of commit `4d67ab1`, LR 0.3×, 1 epoch)
 
 **Data.** P1's `data/sft` after decontamination against P3's evaluation sets (`sft/eval_decontam.py`, match
 file `bb4132f3…c4dc`).
@@ -121,20 +121,41 @@ file `bb4132f3…c4dc`).
 - Treatment B additionally drops the remaining 32,639 `smol-contraints` train conversations.
 - dev and test are byte-identical in all data directories.
 
-| Run | Data | Train conversations | Input tokens (non-pad) | Loss tokens | GPU-h | Dev loss (ours, FP16) | Test loss (P3) | SHA256 |
-|---|---|---|---|---|---|---|---|---|
-| Control | `data/sft_decontam` | 468,488 | 365,235,934 | 298,951,846 | 6.93 | 1.11764 | 1.11423 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
-| Treatment A: loss on all tokens | `data/sft_decontam` | 468,488 | 365,235,934 | 365,235,934 (of which 298,951,846 assistant) | 7.02 | 1.11985 | 1.11682 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
-| Treatment B: no smol-contraints | `data/sft_decontam_no_smol-contraints` | 435,849 | 358,241,197 | 294,562,082 | 6.72 | 1.12619 | 1.12037 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
-| Control, seeds 1338 / 1339 | `data/sft_decontam` | 468,488 | pending | pending | pending | pending | pending | pending |
-| Treatment A, seeds 1338 / 1339 | `data/sft_decontam` | 468,488 | pending | pending | pending | pending | pending | pending |
-| Treatment B, seeds 1338 / 1339 | `data/sft_decontam_no_smol-contraints` | 435,849 | pending | pending | pending | pending | pending | pending |
-| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | `data/sft_decontam` | 468,488 | pending | pending | pending | pending | pending | pending |
+Per run (train conversations: 468,488 for control and A, 435,849 for B; input and loss tokens are the same
+for every seed of an arm):
 
-**Common features of the three runs:**
+| Arm | Input tokens (non-pad) | Loss tokens |
+|---|---|---|
+| Control | 365,235,934 | 298,951,846 |
+| Treatment A: loss on all tokens | 365,235,934 | 365,235,934 (of which 298,951,846 assistant) |
+| Treatment B: no smol-contraints | 358,241,197 | 294,562,082 |
+
+| Run | Seed | GPU-h | Dev loss (ours, FP16) | Test loss (P3) | SHA256 |
+|---|---|---|---|---|---|
+| Control | 1337 | 6.93 | 1.11764 | 1.11423 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
+| Control | 1338 | 6.82 | 1.11732 | pending | `da4c28365c9ad16482bd686c678cc4f35981011e63e6bba523411d02e5c4bfa2` |
+| Control | 1339 | 6.85 | 1.11674 | pending | `f277c11e7dc14d250b161761deb71e04a584f6c62eea7842dc8c128adf5d3835` |
+| Treatment A | 1337 | 7.02 | 1.11985 | 1.11682 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
+| Treatment A | 1338 | 6.97 | 1.11963 | pending | `ed4a611fcf4c3f6bbdb326f5b9b8e4950bc0a9c988c6ed30bfccf863a5bf5c08` |
+| Treatment A | 1339 | 7.02 | 1.11930 | pending | `d0c72d2116ea5fc1bb7a170f45ca47bd168129a164f11ae12e465a2926226577` |
+| Treatment B | 1337 | 6.72 | 1.12619 | 1.12037 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
+| Treatment B | 1338 | 6.77 | 1.12657 | pending | `b8e47a9f9cc847d31457376e367935d3ff9ee48316840e74c421d82dbbd9cb26` |
+| Treatment B | 1339 | 6.73 | 1.12610 | pending | `b0cea740a4f99b1fb018d614debb882b94bc43095c3d85206bfecc9aaebc3e88` |
+| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | 1337 | 6.87 | 1.15357 | pending | `48c16fa52614a35f1ecc9e1721691d2f5751cdc22fef2d2e266429f3349f1fb0` |
+
+Dev loss over the 3 seeds, mean ± SD (n−1):
+- control 1.11723 ± 0.00046;
+- treatment A 1.11959 ± 0.00028;
+- treatment B 1.12629 ± 0.00025.
+
+A is above the control by 0.0024 on the mean, about five times the seed SD, and every A seed is above every
+control seed. The effect is consistent but small. The seed changes the data order and the chat-token init
+noise.
+
+**Common features of all final runs and the probe:**
 - Each finished in one job: no interruption and no replayed updates.
 - Throughput end to end, including evaluations and checkpointing: about 14.6k non-padding input tokens/s.
-- Peak memory in the pilots: 18.2–18.5 GiB allocated, 19.1 GiB reserved, out of 24 GiB.
+- Peak memory: 19.07–19.09 GiB reserved out of 24 GiB (pilots: 18.2–18.5 GiB allocated).
 - Dev evaluation of all 2,000 conversations took 24.5 s.
 
 **Dev loss for treatment B.** It is not a neutral comparison: dev still contains `smol-contraints`
@@ -160,18 +181,25 @@ jobs.
 
 | Item | GPU-h | Non-padding input tokens | Loss tokens |
 |---|---|---|---|
-| Checks (GPU checks 1072466, resume test 1072482/83) | 0.54 | not kept; resume-test run deleted, about 234 updates | — |
-| Failed jobs (1072456 env; 1072486–88 node without conda) | 0.00 (failed at start) | 0 | 0 |
-| Pilots, 9 runs | 20.48 | 1,052,052,755 | 861,071,225 |
-| Final runs, seed 1337, 3 runs | 20.67 | 1,088,713,065 | 958,749,862 |
-| Seeds 1338/1339 (6 runs) and LR 0.1× probe | pending | pending | pending |
-| **Total so far** | **41.69** | **2,140,765,820** (+ checks) | **1,819,821,087** |
+| Checks and environment (interactive checks, GPU checks, resume test) | 0.57 | not kept; resume-test run deleted, about 234 updates | — |
+| Failed GPU jobs (1072451, 1072456 env; 1072486–88 node without conda) | < 0.01 (failed at start) | 0 | 0 |
+| Pilots, 9 runs | 20.50 | 1,052,052,755 | 861,071,225 |
+| Final runs, seed 1337, 3 runs | 20.66 | 1,088,713,065 | 958,749,862 |
+| Final runs, seeds 1338/1339, 6 runs | 41.16 | 2,177,426,130 | 1,917,499,724 |
+| Forgetting probe, LR 0.1× | 6.87 | 365,235,934 | 298,951,846 |
+| Spare chained segments (exited at once) | 0.05 | 0 | 0 |
+| **Total** | **89.81** | **4,683,427,884** (+ checks) | **4,036,272,657** |
 
-Loss tokens in the final-run row include treatment A's all-token targets.
+Loss tokens include treatment A's all-token targets. GPU-hours are summed from exact `sacct` seconds
+(323,309 s), so the rounded rows can differ by 0.01. There was no interruption or replay in any pilot or final
+run. Of the 89.81 GPU-h, 61.82 are the nine final runs, 20.50 the pilots and 6.87 the probe.
 
-**CPU jobs.** Data preparation, caches, tests, decontamination and the variant ran as CPU-only jobs, with no
-GPU-hours. Their elapsed times: decontamination 0:20:59 (1072713), variant 0:09:47 (1072714); the others are
-pending from `sacct`.
+**CPU jobs.** Data preparation, caches, tests, decontamination and the variant ran as CPU-only jobs (8 CPUs,
+no GPU): 1.32 h of wall clock in total (4,744 s), failed jobs included. The largest are P1's data with its cache
+(0:23:20) and the decontamination with its cache (0:20:59). Full list in `docs/SFT_LEDGER.md`.
+
+**Calendar.** The GPU calendar is in `docs/SFT_LEDGER.md`: up to 4 jobs at a time on the `thesis` partition,
+from 2026-11-27 18:27 to 2026-11-30 17:39 UTC.
 
 **Inherited cost.** The base model's 49,999,872,000 pretraining tokens, which are not part of these totals.
 
@@ -179,8 +207,9 @@ pending from `sacct`.
 
 ## 6. Limitations (training side)
 
-- **One seed so far.** Arm differences in dev and test loss (0.002–0.009) are smaller than the unknown seed
-  spread until seeds 1338/1339 are in.
+- **Three seeds per arm.** The seed SD of dev loss is 0.0003–0.0005. That is enough to show that the dev-loss
+  gap between A and the control (0.0024) is consistent, not that it matters. Test-set and IFEval results for
+  seeds 1338/1339 are pending (P3).
 - **Tuning budget not matched.** The LR and the number of epochs were tuned once, with the control recipe, on
   data before decontamination, and reused unchanged for treatments A and B. Neither treatment was tuned
   separately.
@@ -197,8 +226,9 @@ pending from `sacct`.
 - **Pilot data.** The pilots used `data/sft` before decontamination, which differs by 483 train conversations
   (0.1%).
 
-**Next experiment** to resolve the largest uncertainty, the dev-loss/forgetting trade-off: the full-data
-control at LR 0.1× (queued). If forgetting stays large at a dev loss close to the control, mix pretraining data
+**Next experiment** to resolve the largest uncertainty, the dev-loss/forgetting trade-off. The full-data
+control at LR 0.1× has been trained: its dev loss is 1.15357, 0.036 above the 0.3× control, and its frozen CE
+and retention are pending (P3). If forgetting stays large at a dev loss close to the control, mix pretraining data
 into SFT. That second step is a new, separately labelled data-mixture change and is not part of the current
 comparison.
 
