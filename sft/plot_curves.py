@@ -60,6 +60,18 @@ def load_run(run_dir: Path) -> dict | None:
             "dev": sorted(dev.values(), key=lambda r: (r["step"], r["input_tokens"]))}
 
 
+def full_windows(train: list[dict]) -> list[dict]:
+    """Drop the last train record when its logging window is shorter than the others.
+
+    The last update of an epoch takes the leftover conversations, so a final record
+    covering only that update is a noisy single-update loss, not a 10-update mean."""
+    if len(train) < 3:
+        return train
+    gaps = [b["step"] - a["step"] for a, b in zip(train, train[1:])]
+    usual = max(set(gaps), key=gaps.count)
+    return train[:-1] if gaps[-1] < usual else train
+
+
 def tokens_m(records: list[dict], key: str) -> list[float]:
     return [r[key] / 1e6 for r in records]
 
@@ -80,13 +92,15 @@ def finals_figure(runs: dict, out: Path) -> bool:
             plotted = True
             name = f"{label}, seed {seed}"
             ax = ax_a if prefix == "final_trtA_allloss" else ax_tr
-            ax.plot(tokens_m(run["train"], "cum_input_tokens"), [r["train_loss"] for r in run["train"]],
+            tr = full_windows(run["train"])
+            ax.plot(tokens_m(tr, "cum_input_tokens"), [r["train_loss"] for r in tr],
                     color=colour, linestyle=ls, linewidth=0.7, alpha=0.8, label=name)
             plot_dev(ax_dev, run, color=colour, linestyle=ls, label=name)
     probe = runs.get(PROBE)
     if probe is not None:
         plotted = True
-        ax_tr.plot(tokens_m(probe["train"], "cum_input_tokens"), [r["train_loss"] for r in probe["train"]],
+        tr = full_windows(probe["train"])
+        ax_tr.plot(tokens_m(tr, "cum_input_tokens"), [r["train_loss"] for r in tr],
                    color="tab:gray", linewidth=0.7, alpha=0.8, label="Control at LR 0.1× (probe), seed 1337")
         plot_dev(ax_dev, probe, color="tab:gray", label="Control at LR 0.1× (probe), seed 1337")
     if not plotted:
@@ -101,7 +115,8 @@ def finals_figure(runs: dict, out: Path) -> bool:
         ax.grid(alpha=0.3)
         if ax.lines:
             ax.legend(fontsize=7)
-    fig.suptitle("Final SFT runs: LR 0.3× unless noted, 1 epoch, train loss = mean over each 10-update logging window")
+    fig.suptitle("Final SFT runs: LR 0.3× unless noted, 1 epoch; train loss = mean over each 10-update logging "
+                 "window (last, shorter window omitted); LR decays to 0 over the last 30% of updates")
     fig.savefig(out, dpi=150)
     plt.close(fig)
     return True

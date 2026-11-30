@@ -43,6 +43,11 @@ class PlotCurves(unittest.TestCase):
         self.assertEqual([r["train_loss"] for r in run["train"]], [2.9, 1.0, 1.0])  # last record wins
         self.assertEqual([r["tag"] for r in run["dev"]], ["start", "epoch_end_0"])
 
+    def test_short_last_window_dropped(self):
+        train = [{"step": s} for s in (10, 20, 30, 31)]
+        self.assertEqual([r["step"] for r in plot_curves.full_windows(train)], [10, 20, 30])
+        self.assertEqual(len(plot_curves.full_windows(train[:3])), 3)
+
     def test_writes_figures_and_csv(self):
         for name in ("final_control", "final_trtA_allloss_seed1338", "pilot150k_lr0.3x", "pilot100k_ep1"):
             write_run(self.runs / name, replay=False)
