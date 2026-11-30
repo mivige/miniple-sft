@@ -161,7 +161,19 @@ noise.
 **Dev loss for treatment B.** It is not a neutral comparison: dev still contains `smol-contraints`
 conversations, which B never trained on. B is compared on P3's metrics.
 
-Curves of train and dev loss against input tokens (from `metrics.jsonl`): pending.
+**Curves.** Made with `python -m sft.plot_curves` (`STEP=plots`, from `metrics.jsonl`). Figures are in
+`docs/figures/sft/`, and every dev point is in `dev_points.csv`.
+- `finals.png`: train and dev loss of the 3 arms × 3 seeds and the probe, against non-padding input tokens.
+- `pilots_lr.png`: dev loss of the LR pilots.
+- `pilots_epochs.png`: dev loss of the epoch pilots.
+
+Mid-run dev points do not rank LRs, because of the schedule (constant LR, then linear decay to 0 over the last
+30% of updates):
+- the LR 0.1× probe is *below* the 0.3× control until about 290M tokens and ends above it (1.154 vs 1.118);
+- in the LR pilots, 0.6× and 1× trail until the decay starts (about 80M tokens) and then drop steeply.
+
+Only end-of-run values are compared. Treatment B's dev loss is slightly above the other arms along the whole
+run, and the seeds of each arm overlap closely.
 
 P3's evaluation summary, all on seed 1337 (details in `docs/REPORT_P3_evaluation.md`):
 
