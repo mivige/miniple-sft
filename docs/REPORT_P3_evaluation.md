@@ -2,11 +2,14 @@
 
 Draft of the evaluation part of the team report (`templates/REPORT.md`): the protocol goes into
 *Method* and *Reproduction*, the tables into *Results*, the analysis into *Interpretation* and
-*Cost and limitations*. Status on 2026-11-29:
-- protocol frozen;
-- base model, the three final checkpoints (dev and test) and the LR-grid pilots evaluated;
-- the preregistered set is not scored yet (blind scoring pending);
-- seeds 1338/1339 and a full-data control at LR 0.1× are still training (P2).
+*Cost and limitations*. Status on 2026-12-01:
+- the protocol is frozen;
+- evaluated so far:
+  - the base model;
+  - the three arms × three seeds, on dev and test;
+  - a full-data control at LR 0.1×;
+  - the LR-grid pilots;
+- the preregistered set is not scored yet; blind scoring is pending.
 
 Source of every number: `docs/P3_decisions.md` and the JSON files under `runs/eval/`.
 
@@ -105,75 +108,102 @@ immutabledict 4.3.1, nltk 3.10.4.
 
 ## 3. Results
 
-All SFT numbers are single runs with seed 1337 and greedy decoding. ± is the harness's standard error.
-Base and SFT are measured under the same P3 setup.
+SFT arms: mean ± sample standard deviation over 3 training seeds (1337, 1338, 1339). The per-seed values are in
+`docs/P3_decisions.md`. Decoding is greedy, so the seed is the only source of variation. In the column
+headers, ± is the harness's standard error of one benchmark run. Base and SFT are measured under the same P3 setup.
 
 ### 3.1 Main table
 
-Arms (P2, `docs/SFT_LEDGER.md`): **control** = response-only loss on `data/sft_decontam`; **treatment A** =
-loss on all tokens; **treatment B** = control recipe without `smol-contraints` in train. All three: full data,
-1 epoch, LR 0.3×. The base model is shown under both prompting conditions; SFT checkpoints use `chat`.
+Arms (P2, `docs/SFT_LEDGER.md`):
+- **control**: response-only loss on `data/sft_decontam`;
+- **treatment A**: loss on all tokens;
+- **treatment B**: the control recipe without `smol-contraints` in train.
+
+All three use the full data, 1 epoch and LR 0.3×. The base model is shown under both prompting conditions; SFT
+checkpoints use `chat`.
 
 | Metric | Base plain | Base chat | Control | Treatment A | Treatment B |
 |---|---:|---:|---:|---:|---:|
-| **Test assistant-token loss** | not run | | **1.1142** | 1.1168 | 1.1204 |
-| Dev assistant-token loss | 1.8879 | | 1.1176 | 1.1198 | 1.1262 |
-| IFEval prompt-level strict | 22.40% | 22.00% | 20.24% | 21.41% | 9.82% |
-| IFEval instruction-level strict | 34.53% | 34.65% | 31.71% | 34.27% | 19.18% |
-| IFEval prompt-level loose | 24.36% | 24.17% | 21.81% | 23.58% | 11.20% |
-| IFEval instruction-level loose | 36.45% | 36.83% | 33.89% | 35.81% | 21.48% |
+| **Test assistant-token loss** | 1.8852 | | **1.1139 ± 0.0004** | 1.1164 ± 0.0004 | 1.1206 ± 0.0005 |
+| Dev assistant-token loss | 1.8879 | | 1.1172 ± 0.0005 | 1.1196 ± 0.0003 | 1.1263 ± 0.0002 |
+| IFEval prompt-level strict | 22.40% | 22.00% | 19.4 ± 0.8% | 19.2 ± 2.0% | 9.7 ± 0.2% |
+| IFEval instruction-level strict | 34.53% | 34.65% | 31.5 ± 0.6% | 32.1 ± 2.7% | 19.4 ± 1.2% |
+| IFEval prompt-level loose | 24.36% | 24.17% | 21.2 ± 1.1% | 21.3 ± 2.1% | 11.0 ± 0.3% |
+| IFEval instruction-level loose | 36.45% | 36.83% | 33.7 ± 0.3% | 34.0 ± 2.6% | 21.6 ± 0.9% |
 | Preregistered set, mean A+B+C (0–6) | pending (blind) | pending (blind) | pending | pending | pending |
 | Preregistered set, share D = 1 | pending (blind) | pending (blind) | pending | pending | pending |
-| HellaSwag `acc_norm` (± 0.48) | 39.29% | | 35.91% | 36.71% | 35.79% |
-| PIQA `acc` (± 1.1) | 67.74% | | 63.55% | 63.17% | 63.06% |
-| ARC-Easy `acc` (± 1.0) | 58.33% | | 50.55% | 49.24% | 50.51% |
-| ARC-Challenge `acc_norm` (± 1.3) | 28.07% | | 25.94% | 26.45% | 25.60% |
-| Frozen CE | 2.7998 | | 3.4519 | 3.3315 | 3.4489 |
+| HellaSwag `acc_norm` (± 0.48) | 39.29% | | 35.77 ± 0.12% | 36.77 ± 0.19% | 35.62 ± 0.15% |
+| PIQA `acc` (± 1.1) | 67.74% | | 63.60 ± 0.41% | 63.22 ± 0.41% | 63.57 ± 0.52% |
+| ARC-Easy `acc` (± 1.0) | 58.33% | | 50.62 ± 0.12% | 49.23 ± 0.23% | 50.79 ± 0.52% |
+| ARC-Challenge `acc_norm` (± 1.3) | 28.07% | | 26.14 ± 0.18% | 26.05 ± 0.62% | 25.65 ± 0.18% |
+| Frozen CE | 2.7998 | | 3.4526 ± 0.0007 | 3.3331 ± 0.0040 | 3.4500 ± 0.0035 |
 
 Loss and multiple-choice metrics do not depend on the prompting condition, so the base has one value for
 them. Treatment B's loss is not a neutral comparison: dev and test contain `smol-contraints` conversations,
 which B never trained on.
 
-### 3.2 Paired comparison on IFEval
+### 3.2 Paired comparisons
 
-Exact two-sided McNemar test on the 509 paired prompt-level strict outcomes. It was announced in the earlier
-draft, before the final results; three comparisons, no correction for multiple tests.
+**IFEval.** Exact two-sided McNemar test on the 509 paired prompt-level strict outcomes, pairing each arm with
+the control of the same seed. It was announced in the earlier draft, before any final result.
+- The pooled column adds a test chosen after the seed-1337 results: a sign-flip permutation test over the 509
+  prompts, on each prompt's pass rate averaged over the 3 seeds (100,000 permutations).
+- There is no correction for multiple tests.
 
-| Comparison | Only the first passes | Only the second passes | p |
-|---|---:|---:|---:|
-| control vs base (chat) | 60 | 69 | 0.48 |
-| control vs treatment A | 29 | 35 | 0.53 |
-| control vs treatment B | 66 | 13 | 1.1 × 10⁻⁹ |
+| Comparison: only first / only second passes, p | Seed 1337 | Seed 1338 | Seed 1339 | 3 seeds pooled |
+|---|---|---|---|---|
+| control vs base (chat) | 60 / 69, p = 0.48 | 66 / 79, p = 0.32 | 60 / 77, p = 0.17 | — |
+| control vs treatment A | 29 / 35, p = 0.53 | 30 / 26, p = 0.69 | 35 / 29, p = 0.53 | +0.3 pp, p = 0.84 |
+| control vs treatment B | 66 / 13, p = 1.1 × 10⁻⁹ | 62 / 13, p = 8.4 × 10⁻⁹ | 63 / 16, p = 9.4 × 10⁻⁸ | +9.8 pp, p < 10⁻⁵ |
+
+**Held-out loss.** Each arm minus the control of the same seed, paired t-test over the 3 seeds:
+
+| Difference | Seed 1337 | Seed 1338 | Seed 1339 | Mean, t(2), p |
+|---|---:|---:|---:|---|
+| Test loss, A − control | +0.00259 | +0.00259 | +0.00255 | +0.0026, t = 224, p = 2 × 10⁻⁵ |
+| Test loss, B − control | +0.00614 | +0.00775 | +0.00622 | +0.0067, t = 12.8, p = 0.006 |
+| Dev loss, A − control | +0.00221 | +0.00230 | +0.00255 | +0.0024, t = 23.3, p = 0.002 |
+| Dev loss, B − control | +0.00854 | +0.00924 | +0.00936 | +0.0091, t = 35.4, p = 0.0008 |
+
+**IFEval seed noise.** About 100 of the 509 prompts per arm pass on only one or two of the three seeds:
+- control: 47 + 50;
+- A: 54 + 37;
+- B: 37 + 21.
 
 ### 3.3 Reply diagnostics
 
+SFT columns: mean ± SD over 3 seeds.
+
 | | Base plain | Base chat | Control | Treatment A | Treatment B |
 |---|---:|---:|---:|---:|---:|
-| IFEval: stops at `<\|assistant_end\|>` (of 509) | — | 0 | 352 | 330 | 362 |
-| IFEval: hits the 1,280-token limit | 422 | 442 | 157 | 179 | 147 |
-| IFEval: median reply length (tokens) | 1,280 | 1,280 | 245 | 287 | 184 |
-| IFEval: replies with a line repeated ≥ 5× | 258 | 45 | 102 | 128 | 89 |
-| Preregistered set: stops at `<\|assistant_end\|>` (of 60) | — | 0 | 57 | 55 | 54 |
+| IFEval: stops at `<\|assistant_end\|>` (of 509) | — | 0 | 365 ± 11 | 350 ± 20 | 364 ± 12 |
+| IFEval: hits the 1,280-token limit | 422 | 442 | 144 ± 11 | 159 ± 20 | 145 ± 12 |
+| IFEval: median reply length (tokens) | 1,280 | 1,280 | 235 ± 9 | 240 ± 42 | 185 ± 21 |
+| IFEval: replies with a line repeated ≥ 5× | 258 | 45 | 88 ± 13 | 99 ± 25 | 77 ± 14 |
+| Preregistered set: stops at `<\|assistant_end\|>` (of 60) | — | 0 | 57 ± 0 | 54 ± 2 | 54 ± 2 |
 
 ### 3.4 IFEval by instruction type
 
-Strict instruction accuracy, selected types. The full tables are in each `results.json`.
+Strict instruction accuracy for selected types, mean of 3 seeds for SFT. The full tables are in each `results.json`.
 
 | Type | n | Base chat | Control | Treatment A | Treatment B |
 |---|---:|---:|---:|---:|---:|
-| `detectable_format:title` | 35 | 86% | 83% | 94% | 6% |
-| `detectable_format:constrained_response` | 10 | 30% | 70% | 100% | 10% |
-| `detectable_content:number_placeholders` | 25 | 44% | 48% | 36% | 0% |
-| `detectable_format:multiple_sections` | 14 | 21% | 29% | 71% | 14% |
-| `detectable_format:number_bullet_lists` | 31 | 10% | 29% | 35% | 6% |
-| `keywords:forbidden_words` | 49 | 6% | 37% | 35% | 37% |
-| `keywords:existence` | 37 | 84% | 19% | 30% | 19% |
-| `combination:repeat_prompt` | 40 | 28% | 0% | 0% | 2% |
+| `detectable_format:title` | 35 | 86% | 85% | 87% | 6% |
+| `detectable_format:constrained_response` | 10 | 30% | 73% | 100% | 23% |
+| `detectable_content:number_placeholders` | 25 | 44% | 41% | 25% | 5% |
+| `detectable_format:multiple_sections` | 14 | 21% | 40% | 55% | 17% |
+| `detectable_format:number_bullet_lists` | 31 | 10% | 28% | 35% | 2% |
+| `keywords:forbidden_words` | 49 | 6% | 41% | 40% | 40% |
+| `keywords:existence` | 37 | 84% | 20% | 25% | 22% |
+| `combination:repeat_prompt` | 40 | 28% | 0% | 0% | 3% |
 
-### 3.5 Forgetting vs learning rate (pilots)
+### 3.5 Forgetting vs learning rate (pilots and a full-data control at 0.1×)
 
-LR-grid pilots of P2: 150k conversations of `data/sft` (not decontaminated), 1 epoch, seed 1337. Only loss,
-frozen CE and retention were measured, not IFEval.
+The rows of this table come from two sources:
+- **LR-grid pilots of P2.** 150k conversations of `data/sft` (not decontaminated), 1 epoch, seed 1337. Only loss, frozen CE
+  and retention were measured, not IFEval.
+- **Final control rows.** Full `data/sft_decontam`, 1 epoch. The 0.3× row is the mean of 3 seeds; the 0.1× row is one
+  seed (1337), a probe requested by P2, not a fourth arm.
 
 | Checkpoint | Dev loss | Frozen CE | HellaSwag | PIQA | ARC-E | ARC-C | Mean of 4 |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -183,48 +213,71 @@ frozen CE and retention were measured, not IFEval.
 | pilot 0.3× | 1.2106 | 3.2901 | 36.59 | 64.64 | 53.11 | 26.62 | 45.24 |
 | pilot 0.6× | 1.2240 | 3.5226 | 34.53 | 61.97 | 49.24 | 26.19 | 42.99 |
 | pilot 1× | 1.2575 | 3.7231 | 32.68 | 61.32 | 46.04 | 25.26 | 41.32 |
-| final control (full data, 0.3×) | 1.1176 | 3.4519 | 35.91 | 63.55 | 50.55 | 25.94 | 43.99 |
+| final control 0.1× (full data, 1 seed) | 1.1536 | 3.1810 | 37.97 | 66.00 | 54.34 | 26.02 | 46.08 |
+| final control 0.3× (full data, 3 seeds) | 1.1172 | 3.4526 | 35.77 | 63.60 | 50.62 | 26.14 | 44.03 |
+
+IFEval of the full-data control at 0.1× is lower than at 0.3× on the same seed:
+- prompt strict 16.5% vs 20.2%: 27 prompts pass only at 0.1×, 46 only at 0.3×, McNemar p = 0.034;
+- instruction strict 29.4% vs 31.7%;
+- test loss 1.1507 vs 1.1142.
+
+It still ends its replies: 375/509 stop at `<|assistant_end|>`, the median reply is 178 tokens, and 81 replies have a
+line repeated ≥ 5×.
 
 ## 4. Interpretation
 
-Single seed per arm. Seeds 1338/1339 are training, so the claims below are preliminary.
+Three seeds per arm. Differences are called consistent only when they have the same sign on all three seeds.
 
-- **Where the IFEval ability comes from.** Removing `smol-contraints` (treatment B) halves IFEval: prompt
-  strict 20.2% → 9.8%, p ≈ 10⁻⁹. Loss, retention and frozen CE stay at the control's level.
+- **Where the IFEval ability comes from.** Removing `smol-contraints` (treatment B) halves IFEval.
+  - Prompt strict falls from 19.4 ± 0.8% to 9.7 ± 0.2%, with p < 10⁻⁷ on each seed.
+  - Retention and frozen CE stay at the control's level.
   - The drop is concentrated on the format constraints that the subset teaches with IFEval's own
     instruction templates: titles in `<<…>>`, fixed answer options, placeholders.
   - So nearly all of the measured IFEval ability comes from that subset.
   - This is not contamination in the strict sense: the IFEval tasks were removed from train
     (`sft/eval_decontam.py`). It does mean that the shared templates make IFEval partly an in-distribution
     test for models trained on `smol-contraints`.
-- **Response-only vs all-token loss (treatment A).** No measurable difference in instruction following
-  (+1.2 pp, p = 0.53).
-  - A has slightly higher dev and test loss (+0.002–0.003) and lower frozen CE (3.33 vs 3.45). This is
-    consistent with A also learning to predict the user turns, which are plain text closer to pretraining.
-  - Benchmark differences with the control are within about one standard error.
+- **Response-only vs all-token loss (treatment A).** No measurable difference in instruction following.
+  - A − control on IFEval is −0.3 pp, permutation p = 0.84, and McNemar p ≥ 0.53 on every seed.
+  - The +1.2 pp of seed 1337 was seed noise: A's IFEval varies more across seeds (SD 2.0 pp, against 0.8 for the control).
+- **Where A does differ.** It has a small but consistent cost in held-out assistant-token loss: +0.0026 on test,
+  the same on all three seeds, about 6× the seed SD. Its frozen CE is lower: 3.33 against 3.45, also on all seeds.
+  - Both effects are consistent with A spending part of its capacity on predicting the user turns. Those turns
+    are plain text, closer to pretraining.
+  - On the benchmarks, A is +1.0 pp on HellaSwag and −1.4 pp on ARC-E, with the same sign on every seed. Each of
+    these is at most about 2 standard errors of one benchmark run.
+  - The mean of the four benchmarks is the same: 43.8 against 44.0.
+  - Conclusion: response-only loss is slightly better on the metric it optimizes. Neither arm wins on the other metrics.
 - **SFT vs base.** SFT teaches the turn structure:
-  - about 2/3 of IFEval replies end with `<|assistant_end|>`, against 0 for the base;
-  - the median reply drops from 1,280 to 245 tokens;
-  - dev loss falls from 1.89 to 1.12.
+  - about 70% of IFEval replies end with `<|assistant_end|>`, against 0 for the base;
+  - the median reply drops from 1,280 to about 235 tokens;
+  - test loss falls from 1.885 to 1.114.
 
-  On IFEval, the control does not beat the base (20.2% vs 22.0%, p = 0.48).
+  On IFEval, the control does not beat the base: 19.4 ± 0.8% against 22.0%, McNemar p = 0.17–0.48 on the three seeds.
   - **Where SFT wins:** constraints that need a short, structured reply, for example forbidden words
     6% → 37% and bullet lists 10% → 29%.
   - **Where SFT loses:** checks that a 1,280-token reply passes by chance, for example
     `keywords:existence` 84% → 19%.
   - **Consequence:** the base's score is partly a length artefact, so IFEval numbers are always read
     together with the reply diagnostics.
-- **Repetition loops.** SFT increases them: 102–128 of 509 replies, against 45 for the base in `chat`. A
+- **Repetition loops.** SFT increases them: 61–128 of 509 replies over the 9 runs, against 45 for the base in `chat`. A
   part of the SFT replies hit the token limit inside a loop instead of ending.
   - `combination:repeat_prompt` falls to 0% for every SFT arm: instead of repeating the request, the model
     repeats a fragment in a loop.
 - **Forgetting is substantial, and it scales with the learning rate.**
-  - The control loses 2.1–7.8 pp on the four benchmarks, and its frozen CE rises from 2.80 to 3.45.
+  - The control loses 1.9–7.7 pp on the four benchmarks, and its frozen CE rises from 2.80 to 3.45. Both are the
+    same on all three seeds.
   - Across the LR grid, forgetting increases at every step from 0.03× to 1× (frozen CE 2.95 → 3.72; mean
     of 4 benchmarks 47.5 → 41.3), while dev loss is best at 0.3×.
   - Training 3× longer at 0.3× (the final control) adds forgetting compared with the 150k pilot.
-  - There is therefore a trade-off between assistant-token loss and retained capability. P2's full-data
-    control at 0.1× tests whether a lower LR keeps most of the gain.
+  - On full data, the control at 0.1× (one seed) recovers part of the loss:
+    - about half of the benchmark loss: mean of 4 is 46.1, against 44.0 at 0.3× and 48.4 for the base;
+    - about 40% of the frozen-CE increase: 3.18 against 3.45.
+  - The price is +0.036 test loss and −3.7 pp IFEval on the same seed (p = 0.034). Most of the IFEval loss is on
+    the formats learned from `smol-contraints`.
+  - So with this data and one epoch, lowering the LR does not keep the gain for free. Assistant-token loss and
+    instruction following on one side, retained capability on the other, move together along the LR. 0.3× stays
+    the better choice for the first two.
 
 ## 5. Failure cases (collected with P1)
 
@@ -247,10 +300,16 @@ done, so the scorers are not unblinded.
   - Pilot 0.3× ≈ 0.9 GPU-h.
   - Three final checkpoints ≈ 3.3 GPU-h, including the test loss.
   - Four LR-grid pilots ≈ 0.25 GPU-h.
+  - Seeds 1338/1339 of the three arms ≈ 6.1 GPU-h, including the test loss. IFEval takes 50–56 min per checkpoint.
+  - The full-data control at 0.1× ≈ 1.0 GPU-h; the base test loss ≈ 1 min.
+  - A run stopped overnight and repeated: ≈ 0.1 GPU-h.
   - Generator smoke tests: a few minutes, not logged separately.
   - Training compute is in P2's ledger.
-- **One seed per arm.** Arm differences below a few pp on IFEval, or below ~0.005 in loss, are not
-  evidence until seeds 1338/1339 are in.
+- **Three seeds per arm.**
+  - The seed SD is about 0.0005 on held-out loss and 0.8–2.0 pp on IFEval prompt strict.
+  - With n = 3, the t-tests on loss rely on the very small spread between seeds. An IFEval difference of 1–2 pp
+    between arms cannot be resolved.
+  - The 0.1× control is a single seed.
 - **Setup differences with `docs/BASELINE.md`.** Retention and frozen CE are measured with SDPA and BF16
   instead of FlashAttention and Liger: within one standard error of the reference, but not
   bit-identical.
@@ -260,10 +319,8 @@ done, so the scorers are not unblinded.
   - The repetition-loop diagnostic was defined after seeing outputs, so it is descriptive only.
   - The McNemar comparisons are uncorrected for multiple tests. The B effect would survive any
     correction; the others are not significant anyway.
-- **Not done yet.**
-  - The preregistered set is not scored.
-  - The base model's test loss was not run. It is not needed for the arm comparison, but it is cheap
-    (≈ 1 min).
+  - The 3-seed permutation test and the t-tests on loss were chosen after the seed-1337 results.
+- **Not done yet.** The preregistered set is not scored.
 
 ## 7. Artifact index
 
@@ -274,9 +331,11 @@ done, so the scorers are not unblinded.
 | Rubric | `sft/eval_sets/RUBRIC.md` | `3b7f4d19…2e69` |
 | Decontamination match file | `sft/eval_sets/decontam_ngrams.json` | `bb4132f3…c4dc` |
 | Dev / test data | `data/sft/{dev,test}.jsonl` | `1e9cd359…e811` / `ac6c4ef1…8ecb` |
-| Base evaluation | `runs/eval/base50b/` (`summary.json`, `ifeval_{plain,chat}/`, `prompt_set_*.jsonl`, `retention.json`, `frozen_ce.json`, `dev_loss.json`) | checkpoint `957249a4…7898` |
+| Base evaluation | `runs/eval/base50b/` (`summary.json`, `ifeval_{plain,chat}/`, `prompt_set_*.jsonl`, `retention.json`, `frozen_ce.json`, `dev_loss.json`, `test_loss.json`) | checkpoint `957249a4…7898` |
 | Pilot evaluation | `runs/eval/pilot150k_lr0.3x/` (same files, `chat` only) | checkpoint `b6138e9e…7065` |
 | Final checkpoints | `runs/eval/final_{control,trtA,trtB}/` (`summary.json`, `dev_loss.json`, `test_loss.json`, `ifeval_chat/`, `prompt_set_chat.jsonl`, `retention.json`, `frozen_ce.json`) | `8932dd99…02cc0`, `72137962…21b94`, `8267e6fe…cc7a` |
+| Final checkpoints, seeds 1338/1339 | `runs/eval/final_{control,trtA,trtB}_s{1338,1339}/` (same files) | in `docs/P3_decisions.md` |
+| Full-data control at LR 0.1× | `runs/eval/final_control_lr0.1x/` (same files) | `48c16fa5…1fb0` |
 | LR-grid pilots | `runs/eval/pilot150k_lr{0.03,0.1,0.6,1}x/` (`summary.json`, `dev_loss.json`, `frozen_ce.json`, `retention.json`) | in `docs/SFT_LEDGER.md` |
 
 `runs/` is not in Git; the evaluation JSON files are to be attached to the submission.
