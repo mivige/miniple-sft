@@ -311,7 +311,7 @@ Command, per seed: `sft/eval_checkpoint.py --split dev`, all steps, then `--spli
   `runs/eval/final_{control,trtA,trtB}_s{1338,1339}/` and `runs/eval/final_control_lr0.1x/`.
 - The run was stopped once overnight, at the user's request. The interrupted prompt-set file of control seed
   1338 (45/60 replies) was renamed `prompt_set_chat.partial_killed.jsonl` and regenerated from scratch.
-  Generation is greedy and deterministic, so the rerun gives the same replies.
+  The 45 replies of the interrupted file are identical to those of the rerun (checked).
 - All 10 final runs share the frozen IFEval settings:
   - subset `cc24fca9…`;
   - generator `6bfbb2f4…`;
@@ -360,7 +360,8 @@ Per-seed values are in each `summary.json`. The P3 dev losses match P2's to with
 | IFEval: only control / only base (chat) passes, McNemar p | 60 / 69, p = 0.48 | 66 / 79, p = 0.32 | 60 / 77, p = 0.17 | — |
 
 The 0.1× control (seed 1337) against the 0.3× control (seed 1337) and against the base:
-- vs the 0.3× control: 27 prompts pass only with 0.1×, 46 only with 0.3×, p = 0.034;
+- vs the 0.3× control: 27 prompts pass only with 0.1×, 46 only with 0.3×, p = 0.034. Against the other control
+  seeds: 30 / 45, p = 0.11 (1338) and 26 / 37, p = 0.21 (1339);
 - vs the base in `chat`: 47 pass only with 0.1×, 75 only with the base, p = 0.014.
 
 IFEval is noisy across seeds. Number of prompts passed by 0 / 1 / 2 / 3 of the 3 seeds:
@@ -368,7 +369,7 @@ IFEval is noisy across seeds. Number of prompts passed by 0 / 1 / 2 / 3 of the 3
 - A: 363 / 54 / 37 / 55;
 - B: 428 / 37 / 21 / 23.
 
-So about 100 prompts per arm depend on the seed. Seed SD of prompt strict:
+So 97 (control), 91 (A) and 58 (B) prompts depend on the seed. Seed SD of prompt strict:
 - control 0.8 pp;
 - A 2.0 pp: 21.4, 18.7 and 17.5% for seeds 1337, 1338 and 1339.
 
@@ -390,7 +391,8 @@ Strict instruction accuracy by type, mean of 3 seeds, with the per-seed values i
 What the seeds show:
 - **Treatment B (no `smol-contraints`).** The halving of IFEval is confirmed on every seed: 9.7 ± 0.2% against
   19.4 ± 0.8%, p < 1e-7 on each seed. B's dev/test loss is also higher (+0.009 / +0.007) on every seed.
-  Retention and frozen CE match the control within the seed spread.
+  Frozen CE is within 0.007 of the control on each seed. Benchmark differences are below 0.9 pp, under one standard
+  error of the benchmark. HellaSwag and ARC-C are lower on all 3 seeds, by 0.1–0.2 and 0.3–0.7 pp.
 - **Treatment A vs control.**
   - IFEval: no difference (−0.3 pp, p = 0.84). Seed 1337's +1.2 pp was seed noise: on seed 1338, A is below the
     control.
@@ -404,10 +406,51 @@ What the seeds show:
 - **The LR 0.1× control.** It is a single seed and a probe, not an arm.
   - It forgets less: frozen CE is 3.18 instead of 3.45, and the mean of the four benchmarks is 46.1 instead of 44.0.
   - The base reaches 48.4 on that mean, so 0.1× recovers about half of the benchmark loss.
-  - The price is assistant-token loss (+0.036 on dev and test) and IFEval (16.5% against 20.2% on the same seed, p = 0.034).
-    The drop is mostly on the formats: constrained response 70 → 50%, bullet lists 29 → 16%.
+  - The price is assistant-token loss (+0.036 on dev and test) and probably IFEval: 16.5%
+    against 20.2% on the same seed (p = 0.034) and 19.4% for the 3-seed mean. Seed 1337 is the control's best seed;
+    against 1338 and 1339 the difference is not significant, so one 0.1× seed does not establish it.
+  - Of the net 16 instructions lost against the control mean, 14 are `detectable_format` checks: highlighted
+    sections −5, bullet lists −4, constrained response −2. Titles do not drop (30/35).
   - The 0.1× run still ends its turns as well as the 0.3× runs: 375/509 IFEval replies stop at `<|assistant_end|>`.
-  - So with this data, lowering the LR exchanges forgetting for both loss and IFEval. It does not keep the gain for free.
+  - So with this data, lowering the LR exchanges forgetting for loss, and probably IFEval. It does not keep the gain for free.
+
+### Training curves from P2's logs (2026-12-02)
+
+P2 sent `metrics.jsonl` and `config.json` of the 9 finals and the 0.1× control, kept in
+`data/sft/sft_finals/sft_final_metrics/`. Decisions:
+- P2's figure and script are reused, not redone (`docs/figures/sft/finals.png`, `sft/plot_curves.py`, branch
+  `p2/sft-trainer` at `92592e0`).
+- P2's reading rules apply: last record per step, last shorter train window dropped, A's train loss never compared
+  with the other arms.
+
+Checks:
+- no duplicates, no NaN;
+- final dev loss within 4e-5 of P3's FP32 values for all 10 runs;
+- the CSV regenerated from the logs is identical to P2's for the 10 runs;
+- control seed 1338 logs `skipped_updates: 1` and has 5,531 updates instead of 5,530, as P2 reported.
+
+Dev loss gaps during training:
+
+| Update | Control, mean of 3 seeds | A − control (seeds 1337 / 1338 / 1339) | 0.1× − control (seed 1337) |
+|---:|---:|---|---:|
+| 500 | 1.3654 | −0.0013 / −0.0009 / −0.0020 | +0.0113 |
+| 1500 | 1.2784 | −0.0012 / −0.0013 / −0.0015 | −0.0014 |
+| 2500 | 1.2412 | −0.0021 / −0.0017 / −0.0018 | −0.0083 |
+| 3500 | 1.2172 | −0.0017 / −0.0013 / −0.0013 | −0.0121 |
+| 4000 | 1.2041 | −0.0020 / −0.0014 / −0.0020 | −0.0107 |
+| 4500 | 1.1705 | −0.0001 / −0.0006 / +0.0004 | +0.0057 |
+| 5000 | 1.1392 | +0.0010 / +0.0012 / +0.0015 | +0.0230 |
+| 5500 | 1.1175 | +0.0022 / +0.0023 / +0.0026 | +0.0358 |
+
+A is below the control until the LR decay (update 3,871) and above it at the end, on every seed. The last dev
+evaluation is the best one in all 10 runs.
+
+**Corrections made on 2026-12-02 to the seeds section above and to the report.** The first version (commit `798d43a`):
+- compared the 0.1× control only with control seed 1337, the control's best IFEval seed;
+- gave "about 100" seed-dependent prompts for every arm;
+- stated without a check that the interrupted prompt set would regenerate identically;
+- said that B's retention and frozen CE match the control within the seed spread;
+- said in the report that neither A nor the control wins outside the loss, ignoring A's lower frozen CE.
 
 ### Outputs seen before freezing the preregistered set
 

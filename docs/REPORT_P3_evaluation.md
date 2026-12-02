@@ -165,10 +165,10 @@ the control of the same seed. It was announced in the earlier draft, before any 
 | Dev loss, A − control | +0.00221 | +0.00230 | +0.00255 | +0.0024, t = 23.3, p = 0.002 |
 | Dev loss, B − control | +0.00854 | +0.00924 | +0.00936 | +0.0091, t = 35.4, p = 0.0008 |
 
-**IFEval seed noise.** About 100 of the 509 prompts per arm pass on only one or two of the three seeds:
-- control: 47 + 50;
-- A: 54 + 37;
-- B: 37 + 21.
+**IFEval seed noise.** Prompts (of 509) that pass on only one or two of the three seeds:
+- control: 97;
+- A: 91;
+- B: 58.
 
 ### 3.3 Reply diagnostics
 
@@ -221,8 +221,48 @@ IFEval of the full-data control at 0.1× is lower than at 0.3× on the same seed
 - instruction strict 29.4% vs 31.7%;
 - test loss 1.1507 vs 1.1142.
 
+Seed 1337 is the control's best seed on IFEval. Against the other two control seeds the difference is smaller
+(prompts passing only at 0.1× / only at 0.3×):
+- seed 1338: 30 / 45, p = 0.11;
+- seed 1339: 26 / 37, p = 0.21;
+- control mean: 19.4%, so −2.9 pp.
+
+The sign is the same in all three comparisons, but one 0.1× seed does not establish the drop.
+
 It still ends its replies: 375/509 stop at `<|assistant_end|>`, the median reply is 178 tokens, and 81 replies have a
 line repeated ≥ 5×.
+
+### 3.6 Training curves (with P2)
+
+P2's logs (`metrics.jsonl` of the 9 finals and the 0.1× control) and `sft/plot_curves.py` give
+`docs/figures/sft/finals.png`: train and dev loss against non-padding input tokens. P3 checked the logs:
+- no duplicated records and no NaN;
+- 468,488 training conversations (control), as expected after decontamination;
+- the final dev loss is within 4e-5 of P3's own FP32 evaluation for all 10 runs;
+- the dev points recomputed from the delivered logs are identical to P2's `dev_points.csv`.
+
+Dev assistant-token loss during training. The LR is constant until update 3,871 (70%), then decays linearly
+to 0. Control and A have 5,530 or 5,531 updates each. B is left out: it has fewer updates (5,423 or 5,424), so its
+decay starts earlier and equal updates are not comparable.
+
+| Update | Control, mean of 3 seeds | A − control (seeds 1337 / 1338 / 1339) | 0.1× − control (seed 1337) |
+|---:|---:|---|---:|
+| 500 | 1.3654 | −0.0013 / −0.0009 / −0.0020 | +0.0113 |
+| 1500 | 1.2784 | −0.0012 / −0.0013 / −0.0015 | −0.0014 |
+| 2500 | 1.2412 | −0.0021 / −0.0017 / −0.0018 | −0.0083 |
+| 3500 | 1.2172 | −0.0017 / −0.0013 / −0.0013 | −0.0121 |
+| 4000 | 1.2041 | −0.0020 / −0.0014 / −0.0020 | −0.0107 |
+| 4500 | 1.1705 | −0.0001 / −0.0006 / +0.0004 | +0.0057 |
+| 5000 | 1.1392 | +0.0010 / +0.0012 / +0.0015 | +0.0230 |
+| 5500 | 1.1175 | +0.0022 / +0.0023 / +0.0026 | +0.0358 |
+
+- Dev loss falls until the end: in all 10 runs the last evaluation is the best one, so nothing suggests
+  overfitting within the single epoch.
+- A is slightly *below* the control while the LR is constant, and crosses above it only during the decay, on every
+  seed. The final +0.0024 is therefore an end-of-run difference, not a constant offset.
+- The 0.1× control is below the 0.3× control from about update 1,500 to 4,000 and ends 0.036 above it. Mid-run dev
+  points do not rank learning rates; only final values are compared.
+- A's train loss is an all-token loss and is not comparable with the other arms, so it has its own panel.
 
 ## 4. Interpretation
 
@@ -230,7 +270,8 @@ Three seeds per arm. Differences are called consistent only when they have the s
 
 - **Where the IFEval ability comes from.** Removing `smol-contraints` (treatment B) halves IFEval.
   - Prompt strict falls from 19.4 ± 0.8% to 9.7 ± 0.2%, with p < 10⁻⁷ on each seed.
-  - Retention and frozen CE stay at the control's level.
+  - Frozen CE is within 0.007 of the control on each seed. On the benchmarks every difference is below 0.9 pp,
+    under one standard error of the benchmark. HellaSwag and ARC-C are slightly lower on all three seeds.
   - The drop is concentrated on the format constraints that the subset teaches with IFEval's own
     instruction templates: titles in `<<…>>`, fixed answer options, placeholders.
   - So nearly all of the measured IFEval ability comes from that subset.
@@ -242,12 +283,13 @@ Three seeds per arm. Differences are called consistent only when they have the s
   - The +1.2 pp of seed 1337 was seed noise: A's IFEval varies more across seeds (SD 2.0 pp, against 0.8 for the control).
 - **Where A does differ.** It has a small but consistent cost in held-out assistant-token loss: +0.0026 on test,
   the same on all three seeds, about 6× the seed SD. Its frozen CE is lower: 3.33 against 3.45, also on all seeds.
-  - Both effects are consistent with A spending part of its capacity on predicting the user turns. Those turns
-    are plain text, closer to pretraining.
+  - A possible reason is that A also trains on the user turns, which are plain text closer to pretraining. We did
+    not test this. The loss cost appears only during the LR decay (3.6).
   - On the benchmarks, A is +1.0 pp on HellaSwag and −1.4 pp on ARC-E, with the same sign on every seed. Each of
     these is at most about 2 standard errors of one benchmark run.
   - The mean of the four benchmarks is the same: 43.8 against 44.0.
-  - Conclusion: response-only loss is slightly better on the metric it optimizes. Neither arm wins on the other metrics.
+  - Conclusion: response-only loss ends slightly better on the metric it optimizes, and A keeps a lower frozen CE.
+    IFEval and the benchmark mean do not separate the two.
 - **SFT vs base.** SFT teaches the turn structure:
   - about 70% of IFEval replies end with `<|assistant_end|>`, against 0 for the base;
   - the median reply drops from 1,280 to about 235 tokens;
@@ -265,19 +307,21 @@ Three seeds per arm. Differences are called consistent only when they have the s
   - `combination:repeat_prompt` falls to 0% for every SFT arm: instead of repeating the request, the model
     repeats a fragment in a loop.
 - **Forgetting is substantial, and it scales with the learning rate.**
-  - The control loses 1.9–7.7 pp on the four benchmarks, and its frozen CE rises from 2.80 to 3.45. Both are the
-    same on all three seeds.
+  - The control loses 1.9–7.7 pp on the four benchmarks, and its frozen CE rises from 2.80 to 3.45. The control's
+    seed SD is at most 0.4 pp on each benchmark and 0.001 on frozen CE.
   - Across the LR grid, forgetting increases at every step from 0.03× to 1× (frozen CE 2.95 → 3.72; mean
     of 4 benchmarks 47.5 → 41.3), while dev loss is best at 0.3×.
   - Training 3× longer at 0.3× (the final control) adds forgetting compared with the 150k pilot.
   - On full data, the control at 0.1× (one seed) recovers part of the loss:
     - about half of the benchmark loss: mean of 4 is 46.1, against 44.0 at 0.3× and 48.4 for the base;
     - about 40% of the frozen-CE increase: 3.18 against 3.45.
-  - The price is +0.036 test loss and −3.7 pp IFEval on the same seed (p = 0.034). Most of the IFEval loss is on
-    the formats learned from `smol-contraints`.
+  - The price is +0.036 test loss. IFEval is also lower: −3.7 pp on the same seed (p = 0.034) and −2.9 pp against
+    the 3-seed mean, but not significantly against seeds 1338 and 1339.
+    - The 0.1× run follows 16 fewer instructions than the control mean. The net drop on `detectable_format` checks is 14.
+    - Titles do not drop.
   - So with this data and one epoch, lowering the LR does not keep the gain for free. Assistant-token loss and
-    instruction following on one side, retained capability on the other, move together along the LR. 0.3× stays
-    the better choice for the first two.
+    probably instruction following on one side, and retained capability on the other, trade off along the LR. 0.3×
+    stays the better choice for the loss.
 
 ## 5. Failure cases (collected with P1)
 
