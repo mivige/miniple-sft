@@ -11,6 +11,12 @@ import math
 import torch
 from torch import nn
 
+# Low-precision dtype of the Newton-Schulz iteration on CUDA. BF16 is the
+# reference; GPUs without native BF16 (e.g. Turing, sm_75) can set FP16 before
+# the first optimizer step. The input is normalized to Frobenius norm <= 1, so
+# the iterates stay far inside the FP16 range.
+NS_CUDA_DTYPE = torch.bfloat16
+
 
 def orthogonalize(matrix: torch.Tensor, steps: int) -> torch.Tensor:
     """Quintic Newton-Schulz with independent normalization per matrix."""
@@ -20,7 +26,7 @@ def orthogonalize(matrix: torch.Tensor, steps: int) -> torch.Tensor:
         x = x.mT
     x = x / (x.norm(dim=(-2, -1), keepdim=True) + 1e-7)
     if x.is_cuda:
-        x = x.to(torch.bfloat16)
+        x = x.to(NS_CUDA_DTYPE)
     for _ in range(steps):
         gram = x @ x.mT
         polynomial = -4.7750 * gram + 2.0315 * (gram @ gram)

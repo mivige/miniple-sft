@@ -6,7 +6,11 @@ __pycache__/
 .DS_Store
 /data/
 /runs/
+# also when data/ and runs/ are symlinks to /data1 (cluster)
+/data
+/runs
 /checkpoints/
+/logs/
 *.pt
 *.bin
 !/baselines/validation/val_l2.bin
