@@ -62,7 +62,7 @@ in `metadata.json`.
 **Precision and hardware.** Quadro RTX 6000 (Turing, sm_75, 24 GB) on the department SLURM cluster.
 - FP16 autocast with `GradScaler` (Turing has no BF16) and FP32 master weights.
 - Newton–Schulz in FP16 and SDPA attention (no FlashAttention-2 on Turing).
-- Updates skipped by the scaler (non-finite gradients): 1 in `final_control_seed1338` (one of ≈ 5,575),
+- Updates skipped by the scaler (non-finite gradients): 1 in `final_control_seed1338` (one of 5,531),
   0 in every other pilot and final run.
 
 **Token accounting** (`docs/PROTOCOL.md`, *What counts as a token*):
@@ -131,21 +131,21 @@ for every seed of an arm):
 | Treatment A: loss on all tokens | 365,235,934 | 365,235,934 (of which 298,951,846 assistant) |
 | Treatment B: no smol-contraints | 358,241,197 | 294,562,082 |
 
-| Run | Seed | GPU-h | Dev loss (ours, FP16) | SHA256 |
-|---|---|---|---|---|
-| Control | 1337 | 6.93 | 1.11764 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
-| Control | 1338 | 6.82 | 1.11732 | `da4c28365c9ad16482bd686c678cc4f35981011e63e6bba523411d02e5c4bfa2` |
-| Control | 1339 | 6.85 | 1.11674 | `f277c11e7dc14d250b161761deb71e04a584f6c62eea7842dc8c128adf5d3835` |
-| Treatment A | 1337 | 7.02 | 1.11985 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
-| Treatment A | 1338 | 6.97 | 1.11963 | `ed4a611fcf4c3f6bbdb326f5b9b8e4950bc0a9c988c6ed30bfccf863a5bf5c08` |
-| Treatment A | 1339 | 7.02 | 1.11930 | `d0c72d2116ea5fc1bb7a170f45ca47bd168129a164f11ae12e465a2926226577` |
-| Treatment B | 1337 | 6.72 | 1.12619 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
-| Treatment B | 1338 | 6.77 | 1.12657 | `b8e47a9f9cc847d31457376e367935d3ff9ee48316840e74c421d82dbbd9cb26` |
-| Treatment B | 1339 | 6.73 | 1.12610 | `b0cea740a4f99b1fb018d614debb882b94bc43095c3d85206bfecc9aaebc3e88` |
-| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | 1337 | 6.87 | 1.15357 | `48c16fa52614a35f1ecc9e1721691d2f5751cdc22fef2d2e266429f3349f1fb0` |
+| Run | Seed | GPU-h | Dev loss (ours, FP16) | Test loss (P3, FP32) | SHA256 |
+|---|---|---|---|---|---|
+| Control | 1337 | 6.93 | 1.11764 | 1.11423 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
+| Control | 1338 | 6.82 | 1.11732 | 1.11337 | `da4c28365c9ad16482bd686c678cc4f35981011e63e6bba523411d02e5c4bfa2` |
+| Control | 1339 | 6.85 | 1.11674 | 1.11397 | `f277c11e7dc14d250b161761deb71e04a584f6c62eea7842dc8c128adf5d3835` |
+| Treatment A | 1337 | 7.02 | 1.11985 | 1.11682 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
+| Treatment A | 1338 | 6.97 | 1.11963 | 1.11596 | `ed4a611fcf4c3f6bbdb326f5b9b8e4950bc0a9c988c6ed30bfccf863a5bf5c08` |
+| Treatment A | 1339 | 7.02 | 1.11930 | 1.11652 | `d0c72d2116ea5fc1bb7a170f45ca47bd168129a164f11ae12e465a2926226577` |
+| Treatment B | 1337 | 6.72 | 1.12619 | 1.12037 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
+| Treatment B | 1338 | 6.77 | 1.12657 | 1.12112 | `b8e47a9f9cc847d31457376e367935d3ff9ee48316840e74c421d82dbbd9cb26` |
+| Treatment B | 1339 | 6.73 | 1.12610 | 1.12019 | `b0cea740a4f99b1fb018d614debb882b94bc43095c3d85206bfecc9aaebc3e88` |
+| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | 1337 | 6.87 | 1.15357 | 1.15066 | `48c16fa52614a35f1ecc9e1721691d2f5751cdc22fef2d2e266429f3349f1fb0` |
 
 P3 re-measured the dev loss of every checkpoint in FP32 with an independent evaluator, and it matches ours to
-within 3e-5. The per-seed test losses are in P3's `summary.json` files; the means are below.
+within 4e-5.
 
 Held-out assistant-token loss over the 3 seeds, mean ± SD (n−1):
 
@@ -160,7 +160,7 @@ Paired with the control of the same seed (P3, paired t-test over 3 seeds):
 - A − control on test: +0.00259 / +0.00259 / +0.00255, mean +0.0026, t(2) = 224, p = 2e-5;
 - B − control on test: +0.00614 / +0.00775 / +0.00622, mean +0.0067, t(2) = 12.8, p = 0.006.
 
-A is worse than the control by about 0.0026 on dev and test, about six times the seed SD, on every seed. The
+A ends above the control by 0.0024 on dev and 0.0026 on test, five to six times the seed SD, on every seed. The
 effect is consistent but small. The seed changes the data order and the chat-token init noise.
 
 **Common features of all final runs and the probe:**
@@ -180,7 +180,10 @@ conversations, which B never trained on. B is compared on P3's metrics.
 
 Mid-run dev points do not rank LRs, because of the schedule (constant LR, then linear decay to 0 over the last
 30% of updates):
-- the LR 0.1× probe is *below* the 0.3× control until about 290M tokens and ends above it (1.154 vs 1.118);
+- the LR 0.1× probe is *below* the 0.3× control at the dev points from 99M to 264M tokens (updates 1,500–4,000)
+  and ends above it (1.154 vs 1.118);
+- treatment A is slightly *below* the control (by 0.001–0.002) while the LR is constant and crosses above it only
+  during the decay, on all 3 seeds, so its final gap is an end-of-run difference, not a constant offset;
 - in the LR pilots, 0.6× and 1× trail until the decay starts (about 80M tokens) and then drop steeply.
 
 Only end-of-run values are compared. Treatment B's dev loss is slightly above the other arms along the whole
@@ -195,16 +198,18 @@ P3's evaluation summary, mean ± SD over the 3 seeds; base and probe are single 
 | Control | 19.45 ± 0.79% | — | 3.4526 ± 0.0007 | 44.03 ± 0.09 |
 | Treatment A | 19.19 ± 2.02% | p = 0.53 / 0.69 / 0.53 (pooled p = 0.84) | 3.3331 ± 0.0040 | 43.82 ± 0.10 |
 | Treatment B | 9.69 ± 0.23% | p = 1.1e-9 / 8.4e-9 / 9.4e-8 | 3.4500 ± 0.0035 | 43.91 ± 0.20 |
-| Probe, LR 0.1× (seed 1337) | 16.50% | p = 0.034 vs control seed 1337 (20.24%) | 3.1810 | 46.08 |
+| Probe, LR 0.1× (seed 1337) | 16.50% | p = 0.034 / 0.11 / 0.21 vs control seeds 1337 / 1338 / 1339 | 3.1810 | 46.08 |
 
 - **Treatment B** halves IFEval on every seed, and its loss is higher on every seed.
-- **Treatment A** has the same IFEval as the control. Seed 1337's +1.2 pp was seed noise: A's seed SD is
+- **Treatment A** shows no detectable IFEval difference from the control. Seed 1337's +1.2 pp was seed noise: A's seed SD is
   2.0 pp. A's frozen CE is lower than the control's on all 3 seeds.
-- **Retention.** The four benchmarks lose 2–8 points against the base model in every arm, and the arms are
+- **Retention.** The four benchmarks lose about 2–9 points against the base model in every arm, and the arms are
   within 0.2 points of each other on the mean of 4.
 - **Probe.** LR 0.1× recovers about half of the benchmark loss (46.1 against 44.0, base 48.4) and about 40% of the
-  frozen-CE increase. But its test loss is 0.036 higher than the same-seed control (1.1507 vs 1.1142) and IFEval drops from 20.2% to 16.5%, mostly on format
-  instructions. A lower LR trades held-out loss and IFEval for retention; it does not keep the gain for free.
+  frozen-CE increase. The price is a test loss 0.036 higher than the same-seed control (1.1507 vs 1.1142).
+  IFEval is probably lower too, but one probe seed does not establish it: 16.5% against a control mean of 19.4%.
+  The difference is significant only against control seed 1337 (20.2%, p = 0.034), the control's best IFEval
+  seed, and not against 1338 and 1339 (p = 0.11 and 0.21).
 
 ## 5. Cost
 
@@ -240,8 +245,9 @@ from 2026-11-27 18:27 to 2026-11-30 17:39 UTC.
 ## 6. Limitations (training side)
 
 - **Three seeds per arm.** The seed SD of the loss is 0.0003–0.0005. That is enough to show that the gap
-  between A and the control (0.0026 on test) is consistent, not that it matters. IFEval is much noisier: about
-  100 of 509 prompts per arm depend on the seed, and A's seed SD is 2.0 pp (P3).
+  between A and the control (0.0026 on test) is consistent, not that it matters. IFEval is much noisier: of
+  509 prompts, 97 (control), 91 (A) and 58 (B) pass on only one or two of the three seeds, and A's seed SD is
+  2.0 pp (P3).
 - **Tuning budget not matched.** The LR and the number of epochs were tuned once, with the control recipe, on
   data before decontamination, and reused unchanged for treatments A and B. Neither treatment was tuned
   separately.
@@ -257,13 +263,12 @@ from 2026-11-27 18:27 to 2026-11-30 17:39 UTC.
   P3: 1.117627 FP32 vs our 1.11764 FP16).
 - **Pilot data.** The pilots used `data/sft` before decontamination, which differs by 483 train conversations
   (0.1%).
-
-- **Probe is one seed.** The LR 0.1× run is a single seed (1337) and is not tuned; its IFEval difference
-  (p = 0.034) is within the range that seed noise produced for A.
+- **Probe is one seed.** The LR 0.1× run is a single seed (1337), so its IFEval drop is likely, not established
+  (§4).
 
 **Next experiment** to resolve the largest uncertainty, the loss/forgetting trade-off. Lowering the LR alone
-does not resolve it: at 0.1× the full-data control recovers about half of the benchmark loss but loses 0.036 of
-test loss and 3.7 pp of IFEval (one seed). The next step is to keep LR 0.3× and mix pretraining data into SFT.
+does not resolve it: at 0.1× the full-data control recovers about half of the benchmark loss but its
+test loss is 0.036 higher, and its IFEval is probably lower (one seed). The next step is to keep LR 0.3× and mix pretraining data into SFT.
 That is a new, separately labelled data-mixture change and is not part of the current comparison.
 
 ## 7. Reproduction (training)
