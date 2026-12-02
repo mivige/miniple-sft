@@ -2,8 +2,9 @@
 
 Draft of the training part of the team report (`templates/REPORT.md`). The method and the commands go into
 *Method* and *Reproduction*, the tables into *Results*, the cost and the caveats into *Cost and limitations*.
-Status on 2026-11-30: all training is complete (pilots, the three arms × seeds 1337/1338/1339, the full-data
-LR 0.1× probe). P3's evaluation of seeds 1338/1339 and of the probe is pending (cells marked "pending").
+Status on 2026-12-02: all training is complete (pilots, the three arms × seeds 1337/1338/1339, the full-data
+LR 0.1× probe), and P3 has evaluated every final checkpoint and the probe. Only P3's blind scoring of the
+preregistered set is still open.
 
 Every training number comes from `docs/SFT_LEDGER.md`, which is taken from the cluster logs, `metrics.jsonl` and
 `sacct`. Evaluation numbers come from P3 (`docs/P3_decisions.md`, `docs/REPORT_P3_evaluation.md`) and are
@@ -130,27 +131,37 @@ for every seed of an arm):
 | Treatment A: loss on all tokens | 365,235,934 | 365,235,934 (of which 298,951,846 assistant) |
 | Treatment B: no smol-contraints | 358,241,197 | 294,562,082 |
 
-| Run | Seed | GPU-h | Dev loss (ours, FP16) | Test loss (P3) | SHA256 |
-|---|---|---|---|---|---|
-| Control | 1337 | 6.93 | 1.11764 | 1.11423 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
-| Control | 1338 | 6.82 | 1.11732 | pending | `da4c28365c9ad16482bd686c678cc4f35981011e63e6bba523411d02e5c4bfa2` |
-| Control | 1339 | 6.85 | 1.11674 | pending | `f277c11e7dc14d250b161761deb71e04a584f6c62eea7842dc8c128adf5d3835` |
-| Treatment A | 1337 | 7.02 | 1.11985 | 1.11682 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
-| Treatment A | 1338 | 6.97 | 1.11963 | pending | `ed4a611fcf4c3f6bbdb326f5b9b8e4950bc0a9c988c6ed30bfccf863a5bf5c08` |
-| Treatment A | 1339 | 7.02 | 1.11930 | pending | `d0c72d2116ea5fc1bb7a170f45ca47bd168129a164f11ae12e465a2926226577` |
-| Treatment B | 1337 | 6.72 | 1.12619 | 1.12037 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
-| Treatment B | 1338 | 6.77 | 1.12657 | pending | `b8e47a9f9cc847d31457376e367935d3ff9ee48316840e74c421d82dbbd9cb26` |
-| Treatment B | 1339 | 6.73 | 1.12610 | pending | `b0cea740a4f99b1fb018d614debb882b94bc43095c3d85206bfecc9aaebc3e88` |
-| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | 1337 | 6.87 | 1.15357 | pending | `48c16fa52614a35f1ecc9e1721691d2f5751cdc22fef2d2e266429f3349f1fb0` |
+| Run | Seed | GPU-h | Dev loss (ours, FP16) | SHA256 |
+|---|---|---|---|---|
+| Control | 1337 | 6.93 | 1.11764 | `8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0` |
+| Control | 1338 | 6.82 | 1.11732 | `da4c28365c9ad16482bd686c678cc4f35981011e63e6bba523411d02e5c4bfa2` |
+| Control | 1339 | 6.85 | 1.11674 | `f277c11e7dc14d250b161761deb71e04a584f6c62eea7842dc8c128adf5d3835` |
+| Treatment A | 1337 | 7.02 | 1.11985 | `721379621e78e986c2e8e8529b9e1c4b27ede9e255168d2f8664f7fd9a321b94` |
+| Treatment A | 1338 | 6.97 | 1.11963 | `ed4a611fcf4c3f6bbdb326f5b9b8e4950bc0a9c988c6ed30bfccf863a5bf5c08` |
+| Treatment A | 1339 | 7.02 | 1.11930 | `d0c72d2116ea5fc1bb7a170f45ca47bd168129a164f11ae12e465a2926226577` |
+| Treatment B | 1337 | 6.72 | 1.12619 | `8267e6fe4a44a6c567e0ce78bb4f9eb1185efa45219e2321a4617e0a7a96cc7a` |
+| Treatment B | 1338 | 6.77 | 1.12657 | `b8e47a9f9cc847d31457376e367935d3ff9ee48316840e74c421d82dbbd9cb26` |
+| Treatment B | 1339 | 6.73 | 1.12610 | `b0cea740a4f99b1fb018d614debb882b94bc43095c3d85206bfecc9aaebc3e88` |
+| Forgetting probe: control at LR 0.1× (not part of the arm comparison) | 1337 | 6.87 | 1.15357 | `48c16fa52614a35f1ecc9e1721691d2f5751cdc22fef2d2e266429f3349f1fb0` |
 
-Dev loss over the 3 seeds, mean ± SD (n−1):
-- control 1.11723 ± 0.00046;
-- treatment A 1.11959 ± 0.00028;
-- treatment B 1.12629 ± 0.00025.
+P3 re-measured the dev loss of every checkpoint in FP32 with an independent evaluator, and it matches ours to
+within 3e-5. The per-seed test losses are in P3's `summary.json` files; the means are below.
 
-A is above the control by 0.0024 on the mean, about five times the seed SD, and every A seed is above every
-control seed. The effect is consistent but small. The seed changes the data order and the chat-token init
-noise.
+Held-out assistant-token loss over the 3 seeds, mean ± SD (n−1):
+
+| Arm | Dev (ours) | Test (P3) |
+|---|---|---|
+| Control | 1.11723 ± 0.00046 | 1.11386 ± 0.00044 |
+| Treatment A | 1.11959 ± 0.00028 | 1.11643 ± 0.00044 |
+| Treatment B | 1.12629 ± 0.00025 | 1.12056 ± 0.00049 |
+| Probe, LR 0.1× (1 seed) | 1.15357 | 1.15066 |
+
+Paired with the control of the same seed (P3, paired t-test over 3 seeds):
+- A − control on test: +0.00259 / +0.00259 / +0.00255, mean +0.0026, t(2) = 224, p = 2e-5;
+- B − control on test: +0.00614 / +0.00775 / +0.00622, mean +0.0067, t(2) = 12.8, p = 0.006.
+
+A is worse than the control by about 0.0026 on dev and test, about six times the seed SD, on every seed. The
+effect is consistent but small. The seed changes the data order and the chat-token init noise.
 
 **Common features of all final runs and the probe:**
 - Each finished in one job: no interruption and no replayed updates.
@@ -175,16 +186,25 @@ Mid-run dev points do not rank LRs, because of the schedule (constant LR, then l
 Only end-of-run values are compared. Treatment B's dev loss is slightly above the other arms along the whole
 run, and the seeds of each arm overlap closely.
 
-P3's evaluation summary, all on seed 1337 (details in `docs/REPORT_P3_evaluation.md`):
+P3's evaluation summary, mean ± SD over the 3 seeds; base and probe are single models (details in
+`docs/REPORT_P3_evaluation.md`):
 
-| Run | IFEval prompt strict | McNemar vs control | Frozen CE |
-|---|---|---|---|
-| Base model | 22.00% | p = 0.48 | 2.800 |
-| Control | 20.24% | — | 3.452 |
-| Treatment A | 21.41% | p = 0.53 | 3.332 |
-| Treatment B | 9.82% | p = 1e-9 | 3.449 |
+| Run | IFEval prompt strict | McNemar vs control, per seed | Frozen CE | Mean of 4 benchmarks |
+|---|---|---|---|---|
+| Base model (chat) | 22.00% | p = 0.48 / 0.32 / 0.17 | 2.800 | 48.36 |
+| Control | 19.45 ± 0.79% | — | 3.4526 ± 0.0007 | 44.03 ± 0.09 |
+| Treatment A | 19.19 ± 2.02% | p = 0.53 / 0.69 / 0.53 (pooled p = 0.84) | 3.3331 ± 0.0040 | 43.82 ± 0.10 |
+| Treatment B | 9.69 ± 0.23% | p = 1.1e-9 / 8.4e-9 / 9.4e-8 | 3.4500 ± 0.0035 | 43.91 ± 0.20 |
+| Probe, LR 0.1× (seed 1337) | 16.50% | p = 0.034 vs control seed 1337 (20.24%) | 3.1810 | 46.08 |
 
-The four retention benchmarks lose 2–8 points against the base model in every arm.
+- **Treatment B** halves IFEval on every seed, and its loss is higher on every seed.
+- **Treatment A** has the same IFEval as the control. Seed 1337's +1.2 pp was seed noise: A's seed SD is
+  2.0 pp. A's frozen CE is lower than the control's on all 3 seeds.
+- **Retention.** The four benchmarks lose 2–8 points against the base model in every arm, and the arms are
+  within 0.2 points of each other on the mean of 4.
+- **Probe.** LR 0.1× recovers about half of the benchmark loss (46.1 against 44.0, base 48.4) and about 40% of the
+  frozen-CE increase. But its test loss is 0.036 higher than the same-seed control (1.1507 vs 1.1142) and IFEval drops from 20.2% to 16.5%, mostly on format
+  instructions. A lower LR trades held-out loss and IFEval for retention; it does not keep the gain for free.
 
 ## 5. Cost
 
@@ -219,9 +239,9 @@ from 2026-11-27 18:27 to 2026-11-30 17:39 UTC.
 
 ## 6. Limitations (training side)
 
-- **Three seeds per arm.** The seed SD of dev loss is 0.0003–0.0005. That is enough to show that the dev-loss
-  gap between A and the control (0.0024) is consistent, not that it matters. Test-set and IFEval results for
-  seeds 1338/1339 are pending (P3).
+- **Three seeds per arm.** The seed SD of the loss is 0.0003–0.0005. That is enough to show that the gap
+  between A and the control (0.0026 on test) is consistent, not that it matters. IFEval is much noisier: about
+  100 of 509 prompts per arm depend on the seed, and A's seed SD is 2.0 pp (P3).
 - **Tuning budget not matched.** The LR and the number of epochs were tuned once, with the control recipe, on
   data before decontamination, and reused unchanged for treatments A and B. Neither treatment was tuned
   separately.
@@ -238,11 +258,13 @@ from 2026-11-27 18:27 to 2026-11-30 17:39 UTC.
 - **Pilot data.** The pilots used `data/sft` before decontamination, which differs by 483 train conversations
   (0.1%).
 
-**Next experiment** to resolve the largest uncertainty, the dev-loss/forgetting trade-off. The full-data
-control at LR 0.1× has been trained: its dev loss is 1.15357, 0.036 above the 0.3× control, and its frozen CE
-and retention are pending (P3). If forgetting stays large at a dev loss close to the control, mix pretraining data
-into SFT. That second step is a new, separately labelled data-mixture change and is not part of the current
-comparison.
+- **Probe is one seed.** The LR 0.1× run is a single seed (1337) and is not tuned; its IFEval difference
+  (p = 0.034) is within the range that seed noise produced for A.
+
+**Next experiment** to resolve the largest uncertainty, the loss/forgetting trade-off. Lowering the LR alone
+does not resolve it: at 0.1× the full-data control recovers about half of the benchmark loss but loses 0.036 of
+test loss and 3.7 pp of IFEval (one seed). The next step is to keep LR 0.3× and mix pretraining data into SFT.
+That is a new, separately labelled data-mixture change and is not part of the current comparison.
 
 ## 7. Reproduction (training)
 
