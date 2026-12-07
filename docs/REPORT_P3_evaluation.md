@@ -65,9 +65,8 @@ reported. No LLM judge is used.
   - otherwise the scorers' mean is used;
   - per model: mean A+B+C (overall and per category), share A = 2, share D = 1.
 - **Models in the sheet.** Base `plain` and `chat`, and control, A and B at seed 1337: 300 replies.
-- **Scorers.** All three team members score.
-  - Each scores 200 replies, 40 per model, so every reply has exactly two independent scores.
-  - Each pair of scorers shares 100 replies; agreement is reported per pair.
+- **Scorers.** All three team members score all 300 replies independently, so every reply has three scores.
+  Agreement is reported per pair of scorers.
 - **Instructions for the scorers.** In `docs/P3_blind_scoring.md`.
 
 **Decontamination.** The tuning data are checked against both evaluation sets with P1's normalization
@@ -98,7 +97,7 @@ and 13-gram hashes (`sft/eval_decontam.py`, frozen match file SHA256 `bb4132f3�
   - decontamination matching;
   - the SHA256 guard;
   - the blind sheet (no model names, reply hashes);
-  - the split across three scorers (every reply scored exactly twice);
+  - the optional split across three scorers (every reply scored exactly twice);
   - the scoring: agreement, the 2-point disagreements and their resolution, rejection of invalid or altered sheets.
 
 ## 2. Reproduction
@@ -117,7 +116,7 @@ python sft/eval_checkpoint.py --checkpoint baselines/50b/final_l3_mix.pt \
 Preregistered set, blind scoring:
 
 ```
-python sft/blind_sheet.py --set sft/eval_sets/prompt_set.jsonl --seed 20261207 --scorers P1 P2 P3 --out-dir runs/eval/blind \
+python sft/blind_sheet.py --set sft/eval_sets/prompt_set.jsonl --seed 20261207 --out-dir runs/eval/blind \
     --gen base_plain=runs/eval/base50b/prompt_set_plain.jsonl --gen base_chat=runs/eval/base50b/prompt_set_chat.jsonl \
     --gen control=runs/eval/final_control/prompt_set_chat.jsonl --gen trtA=runs/eval/final_trtA/prompt_set_chat.jsonl \
     --gen trtB=runs/eval/final_trtB/prompt_set_chat.jsonl
@@ -471,7 +470,7 @@ The final pick is made with P1. Seed 1337 unless noted:
 | Full-data control at LR 0.1× | `runs/eval/final_control_lr0.1x/` (same files) | `48c16fa5…1fb0` |
 | LR-grid pilots | `runs/eval/pilot150k_lr{0.03,0.1,0.6,1}x/` (`summary.json`, `dev_loss.json`, `frozen_ce.json`, `retention.json`) | in `docs/SFT_LEDGER.md` |
 
-| Blind sheets and key | `runs/eval/blind/{sheet.csv,sheet_P1.csv,sheet_P2.csv,sheet_P3.csv,key.json}` (seed 20261207) | sheet `7f1a56f2…e4e3`, key `0eb66c35…3c04` |
+| Blind sheet and key | `runs/eval/blind/{sheet.csv,key.json}` (seed 20261207); `sheet_P{1,2,3}.csv` are identical copies | `7f1a56f2…e4e3` / `0647d97f…21b6` |
 | IFEval echo analysis | `runs/eval/ifeval_echo.json` | — |
 | Failure-case candidates | `runs/eval/failure_candidates.md` | — |
 

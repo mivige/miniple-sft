@@ -464,20 +464,17 @@ output on the preregistered prompts and no SFT output on IFEval was generated be
 **Blind sheet.**
 - Models in the sheet, as proposed by P3 and to be confirmed by the team: base `plain`, base `chat`, control, A and B
   at seed 1337. That makes 300 replies. The other seeds are left out to keep the work per scorer at 300 replies.
-- Generated with `sft/blind_sheet.py --seed 20261207 --scorers P1 P2 P3` into `runs/eval/blind/`:
+- Generated with `sft/blind_sheet.py --seed 20261207` into `runs/eval/blind/`:
   - `sheet.csv`, SHA256 `7f1a56f2d1f5a4778e9226318f0a88436247b24e2004ebdb3c501a0900d2e4e3`;
-  - `key.json`, SHA256 `0eb66c3546282fb3a9e6335fdd069c354af713a93a1e70de22bb9b68cbe33c04`;
-  - `sheet_P1.csv` `8205621c…8001`, `sheet_P2.csv` `b0893411…370e`, `sheet_P3.csv` `7e44f38b…a541`.
-- **Three scorers, every reply scored twice.** Team decision of 2026-12-07: all three members score, to share the
-  work.
-  - Within each model, the shuffled items are dealt round-robin into three blocks; scorer *i* gets blocks *i*
-    and *i+1*.
-  - So each member scores 200 replies (40 per model), every reply has exactly two independent scores, and each
-    pair of scorers shares 100 replies.
-  - The rubric requires at least two scorers per reply, so it is still met.
-  - Agreement is reported per pair of scorers and as the mean over the 3 pairs.
-  - The shuffle and `sheet.csv` are unchanged from the first version of this sheet; only the assignment was added
-    to the key.
+  - `key.json`, SHA256 `0647d97f0ff4ce49fb2e3f299dc90ea61ac966de309a532c5bcf27c0067621b1`.
+- **All three members score all 300 replies.** Team decision of 2026-12-07.
+  - Each member gets an identical copy, `sheet_P1.csv`, `sheet_P2.csv` or `sheet_P3.csv`, so every reply has three
+    independent scores. The rubric asks for at least two.
+  - Agreement is reported per pair of scorers (300 shared replies each) and as the mean over the 3 pairs.
+- **A split was considered and dropped.** On the same day the team first chose a split: 200 replies each, every
+  reply scored twice. `blind_sheet.py --scorers` implements it (key `0eb66c35…3c04`). Nothing was scored with it:
+  the per-scorer sheets were deleted, and the key without the assignment was regenerated, byte-identical to
+  `0647d97f…`. The option stays in the code.
 - A first sheet, made with the default seed 20261128, was deleted unused. A check printed the model labels of its
   first 10 items in a session a scorer (P3) could see, so the sheet was regenerated with a new seed.
 
@@ -492,7 +489,7 @@ Two code changes:
 - agreement is reported as exact agreement and quadratic-weighted Cohen's kappa per criterion;
 - per model: mean A+B+C (± SE over the 60 prompts, also per category), share A = 2, share D = 1.
 
-Each item's final score is the mean of its own two scorers.
+Each item's final score is the mean of its scorers (all three here).
 
 Paired comparisons (`--compare`) are exploratory, since the rubric does not preregister them.
 
@@ -530,7 +527,7 @@ in `chat`, usually repeats the request before anything else. Measured:
   - the 3 arms × 3 seeds;
   - the 0.1× control.
 
-  The sheets are generated, one per team member (see 2026-12-07). Waiting for the three filled sheets.
+  The sheets are generated, an identical copy per team member (see 2026-12-07). Waiting for the three filled sheets.
 - Failure cases of the final checkpoints, to be selected with P1.
 - Train/dev curves, with P2.
 - Done: the IFEval subset and the preregistered set were sent to P1 and P2 before the final runs; P1/P2 built `data/sft_decontam`.
