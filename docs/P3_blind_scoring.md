@@ -1,18 +1,24 @@
 # Blind scoring of the preregistered prompt set: instructions for the scorers
 
-You will get a file with 300 model replies. There are 60 prompts and 5 models, and the model names are
-removed. Score every reply on your own, following `sft/eval_sets/RUBRIC.md`. It takes about 2–3 hours,
-and it can be done in several sittings.
+There are 300 model replies in total: 60 prompts × 5 models, with the model names removed. All three team members
+score, and the work is split so that every reply is still scored by two people:
+- each of you gets your own sheet of **200 replies**, 40 from each model, and scores it alone following
+  `sft/eval_sets/RUBRIC.md`;
+- every reply appears in exactly two of the three sheets;
+- each pair of you shares 100 replies, which is how agreement between scorers is measured.
+
+It takes about 2 hours and can be done in several sittings.
 
 ## Before you start
 
-- Get `sheet.csv` from P3. It is not in Git (`runs/` is ignored). Save a copy as `sheet_<your initials>.csv` and
-  work only on that copy.
+- Get your own sheet from P3: `sheet_P1.csv`, `sheet_P2.csv` or `sheet_P3.csv`, matching your role. It is not in Git
+  (`runs/` is ignored). Fill it in and send it back under the same name. Use only your own sheet.
 - **Do not open** these until the scoring is finished:
   - `runs/eval/blind/key.json`;
   - any `prompt_set_*.jsonl` under `runs/eval/`;
-  - another scorer's sheet.
-- Do not discuss single items with the other scorers before both sheets are handed in.
+  - another scorer's sheet;
+  - the full `sheet.csv`.
+- Do not discuss single items with the other scorers before all three sheets are handed in.
 - Read `sft/eval_sets/RUBRIC.md` once, completely.
 
 ## Filling the sheet
@@ -43,11 +49,13 @@ Fill only `A`, `B`, `C` and `D`, plus `notes` if useful.
 - In Excel, save as **CSV UTF-8 (comma delimited)**. In Google Sheets, import without converting text to numbers or
   formulas, then download it as CSV.
 
-## After both sheets are in (P3)
+## After all three sheets are in (P3)
 
-1. Run `python sft/score_blind.py --key runs/eval/blind/key.json --sheet <s1>=sheet_<s1>.csv --sheet <s2>=sheet_<s2>.csv --out runs/eval/blind/scores.json`.
+1. Put the filled sheets in `runs/eval/blind/filled/` and run `python sft/score_blind.py --key runs/eval/blind/key.json --sheet P1=runs/eval/blind/filled/sheet_P1.csv --sheet P2=runs/eval/blind/filled/sheet_P2.csv --sheet P3=runs/eval/blind/filled/sheet_P3.csv --out runs/eval/blind/scores.json`.
+   - The script checks that each sheet has exactly its assigned items and that every reply has two scores.
 2. If two scorers differ by 2 points on A, B or C, the script writes `runs/eval/blind/to_discuss.csv` and stops.
-   - The scorers discuss those items, still using only the item ids, and write the agreed value in the `score` column.
+   - The two scorers of each listed item discuss it, still using only the item ids, and write the agreed value
+     in the `score` column.
    - Then rerun the command with `--resolved runs/eval/blind/to_discuss.csv`.
 3. The results go into `docs/REPORT_P3_evaluation.md` and `docs/P3_decisions.md`:
    - per model: mean A+B+C, share A = 2, share D = 1;

@@ -1,6 +1,7 @@
 """CPU checks for sft/blind_sheet.py and sft/score_blind.py (no model, no GPU)."""
 import csv
 import json
+import statistics
 from pathlib import Path
 import sys
 import tempfile
@@ -102,6 +103,54 @@ class BlindScoringTests(unittest.TestCase):
             self.run_score("--sheet", f"a={self.d / 'blind' / 'swapped.csv'}", "--sheet", f"b={ok}")
         with self.assertRaises(SystemExit):
             self.run_score("--sheet", f"a={ok}")
+
+    def test_three_scorers_each_item_scored_twice(self):
+        d = self.d
+        for lab in ("m3", "m4", "m5"):  # 5 labels x 4 prompts = 20 items
+            write_jsonl(d / f"{lab}.jsonl", [{"id": f"p{i}", "text": f"{lab} answer {i}",
+                                              "stop_reason": "stop_token:32763"} for i in range(4)])
+        gens = [x for lab in ("m1", "m2", "m3", "m4", "m5") for x in ("--gen", f"{lab}={d / (lab + '.jsonl')}")]
+        blind_sheet.main(["--set", str(d / "set.jsonl"), *gens, "--out-dir", str(d / "b3"),
+                          "--scorers", "P1", "P2", "P3"])
+        key = json.loads((d / "b3" / "key.json").read_text(encoding="utf-8"))
+        asg = key["assignment"]
+        counts = {it: sum(it in v for v in asg.values()) for it in key["items"]}
+        self.assertEqual(set(counts.values()), {2})  # every item exactly twice
+        for name, its in asg.items():
+            labels = [key["items"][it]["label"] for it in its]
+            self.assertEqual(sorted(set(labels)), ["m1", "m2", "m3", "m4", "m5"])  # every scorer sees every model
+        # every pair of scorers shares items, so agreement is defined for each pair
+        self.assertTrue(all(set(asg[a]) & set(asg[b]) for a in asg for b in asg if a < b))
+
+        def fill(name, val):
+            with open(d / "b3" / f"sheet_{name}.csv", encoding="utf-8-sig", newline="") as f:
+                rows = list(csv.DictReader(f))
+            path = d / "b3" / f"filled_{name}.csv"
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]))
+                w.writeheader()
+                for r in rows:
+                    w.writerow({**r, "A": val, "B": "2", "C": "2", "D": "1"})
+            return path
+        f1, f2, f3 = fill("P1", "2"), fill("P2", "1"), fill("P3", "1")
+        out = d / "b3" / "scores.json"
+        code = score_blind.main(["--key", str(d / "b3" / "key.json"), "--sheet", f"P1={f1}", "--sheet", f"P2={f2}",
+                                 "--sheet", f"P3={f3}", "--out", str(out)])
+        self.assertEqual(code, 0)
+        r = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(len(r["agreement"]["A"]["pairs"]), 3)
+        self.assertAlmostEqual(r["agreement"]["A"]["pairs"]["P2-P3"]["exact_agreement"], 1.0)
+        self.assertAlmostEqual(r["agreement"]["A"]["pairs"]["P1-P2"]["exact_agreement"], 0.0)
+        val = {"P1": 2, "P2": 1, "P3": 1}
+        expected = statistics.fmean(statistics.fmean(val[s] for s in asg if it in asg[s]) for it in key["items"])
+        mean_a = statistics.fmean(v["mean_A"] for v in r["per_label"].values())  # labels have equal size
+        self.assertAlmostEqual(mean_a, expected, places=6)  # each item: mean of its own two scorers
+        with self.assertRaises(SystemExit):  # a missing sheet leaves items with one score
+            score_blind.main(["--key", str(d / "b3" / "key.json"), "--sheet", f"P1={f1}", "--sheet", f"P2={f2}",
+                              "--out", str(out)])
+        with self.assertRaises(SystemExit):  # a sheet passed under the wrong scorer name
+            score_blind.main(["--key", str(d / "b3" / "key.json"), "--sheet", f"P1={f2}", "--sheet", f"P2={f1}",
+                              "--sheet", f"P3={f3}", "--out", str(out)])
 
     def test_weighted_kappa_known_values(self):
         self.assertAlmostEqual(score_blind.weighted_kappa([0, 1, 2], [0, 1, 2], (0, 1, 2)), 1.0)

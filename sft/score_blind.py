@@ -1,20 +1,25 @@
 """Scores of the preregistered prompt set from the filled blind sheets (owner: P3).
 
-Input: key.json written by sft/blind_sheet.py and one filled copy of sheet.csv per scorer
-(columns A, B, C in {0, 1, 2}, D in {0, 1}). Rubric: sft/eval_sets/RUBRIC.md.
+Input: key.json written by sft/blind_sheet.py and one filled sheet per scorer (columns A, B, C in
+{0, 1, 2}, D in {0, 1}). Rubric: sft/eval_sets/RUBRIC.md. The scorers' sheets are either:
+- each a filled copy of sheet.csv, or
+- when the key has an assignment (blind_sheet.py --scorers), each that scorer's sheet_<name>.csv,
+  and the name in --sheet must match.
+
+Every item must have at least two scores.
 
     python sft/score_blind.py --key runs/eval/blind/key.json \\
         --sheet s1=runs/eval/blind/sheet_s1.csv --sheet s2=runs/eval/blind/sheet_s2.csv \\
         [--resolved runs/eval/blind/resolved.csv] --out runs/eval/blind/scores.json
 
 Steps, as the rubric prescribes:
-  1. checks: every sheet has exactly the key's items, the same reply text (SHA256 in the key),
-     and valid scores;
+  1. checks: every sheet has exactly the items it was given, the same reply text (SHA256 in
+     the key), and valid scores;
   2. agreement between scorers, per criterion: exact agreement and quadratic-weighted
-     Cohen's kappa (mean over pairs of scorers when there are more than two);
+     Cohen's kappa, per pair of scorers on the items they share, plus the mean over pairs;
   3. a 2-point disagreement on A, B or C is discussed. The script lists these in to_discuss.csv
      and stops, unless --resolved gives the agreed score (columns item, criterion, score).
-     Every other score is the mean over the scorers;
+     Every other score is the mean over the scorers of that item;
   4. per model/condition label:
      - mean A+B+C overall and per category, with the standard error over the 60 prompts;
      - share of replies with A = 2;
@@ -50,12 +55,18 @@ def read_sheet(path: Path, key: dict, name: str) -> dict[str, dict[str, int]]:
     with open(path, encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     items = key["items"]
+    if "assignment" in key:
+        if name not in key["assignment"]:
+            raise ValueError(f"{name}: not a scorer of this key (scorers: {sorted(key['assignment'])})")
+        expected = set(key["assignment"][name])
+    else:
+        expected = set(items)
     seen = [r["item"] for r in rows]
     if len(seen) != len(set(seen)):
         raise ValueError(f"{name}: duplicated item ids")
-    if set(seen) != set(items):
-        missing, extra = sorted(set(items) - set(seen)), sorted(set(seen) - set(items))
-        raise ValueError(f"{name}: items differ from the key (missing {missing[:5]}, extra {extra[:5]})")
+    if set(seen) != expected:
+        missing, extra = sorted(expected - set(seen)), sorted(set(seen) - expected)
+        raise ValueError(f"{name}: items differ from the ones assigned (missing {missing[:5]}, extra {extra[:5]})")
     out, errors = {}, []
     for r in rows:
         k = items[r["item"]]
@@ -93,20 +104,26 @@ def weighted_kappa(x: list[int], y: list[int], levels: tuple[int, ...]) -> float
     return None if de == 0 else 1 - do / de
 
 
-def agreement(sheets: dict[str, dict], items: list[str]) -> dict:
+def agreement(sheets: dict[str, dict]) -> dict:
+    """Per criterion: exact agreement and weighted kappa for each pair of scorers on their shared items."""
     names = sorted(sheets)
     res = {}
     for c, levels in CRITERIA.items():
-        exact, kappas = [], []
+        pairs = {}
         for i, a in enumerate(names):
             for b in names[i + 1:]:
-                xa = [sheets[a][it][c] for it in items]
-                xb = [sheets[b][it][c] for it in items]
-                exact.append(sum(p == q for p, q in zip(xa, xb)) / len(items))
-                kappas.append(weighted_kappa(xa, xb, levels))
-        valid = [k for k in kappas if k is not None]
-        res[c] = {"exact_agreement": statistics.fmean(exact),
-                  "quadratic_weighted_kappa": statistics.fmean(valid) if valid else None}
+                shared = sorted(set(sheets[a]) & set(sheets[b]))
+                if not shared:
+                    continue
+                xa = [sheets[a][it][c] for it in shared]
+                xb = [sheets[b][it][c] for it in shared]
+                pairs[f"{a}-{b}"] = {"items": len(shared),
+                                     "exact_agreement": sum(p == q for p, q in zip(xa, xb)) / len(shared),
+                                     "quadratic_weighted_kappa": weighted_kappa(xa, xb, levels)}
+        valid = [v["quadratic_weighted_kappa"] for v in pairs.values() if v["quadratic_weighted_kappa"] is not None]
+        res[c] = {"exact_agreement": statistics.fmean(v["exact_agreement"] for v in pairs.values()),
+                  "quadratic_weighted_kappa": statistics.fmean(valid) if valid else None,
+                  "pairs": pairs}
     return res
 
 
@@ -165,16 +182,20 @@ def main(argv=None) -> int:
     if len(sheets) < 2:
         raise SystemExit("the rubric requires at least two independent scorers")
     items = sorted(key["items"])
+    scorers_of = {it: [s for s in sorted(sheets) if it in sheets[s]] for it in items}
+    short = [it for it, s in scorers_of.items() if len(s) < 2]
+    if short:
+        raise SystemExit(f"{len(short)} items have fewer than two scores, e.g. {short[:5]}: a sheet is missing")
     names = sorted(sheets)
 
     resolved = read_resolved(args.resolved)
     to_discuss = []
     for it in items:
         for c in DISCUSS:
-            vals = [sheets[s][it][c] for s in names]
+            vals = [sheets[s][it][c] for s in scorers_of[it]]
             if max(vals) - min(vals) >= 2 and (it, c) not in resolved:
                 k = key["items"][it]
-                to_discuss.append({"item": it, "criterion": c, **{s: sheets[s][it][c] for s in names},
+                to_discuss.append({"item": it, "criterion": c, **{s: sheets[s][it][c] for s in scorers_of[it]},
                                    "category": prompts[k["prompt_id"]]["category"]})
     out_dir = args.out.parent
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -190,12 +211,12 @@ def main(argv=None) -> int:
         return 2
 
     def final(it: str, c: str) -> float:
-        return resolved.get((it, c), statistics.fmean(sheets[s][it][c] for s in names))
+        return resolved.get((it, c), statistics.fmean(sheets[s][it][c] for s in scorers_of[it]))
 
     def share(it: str, c: str, value: int) -> float:
         if (it, c) in resolved:
             return float(resolved[(it, c)] == value)
-        return statistics.fmean(float(sheets[s][it][c] == value) for s in names)
+        return statistics.fmean(float(sheets[s][it][c] == value) for s in scorers_of[it])
 
     labels = sorted({v["label"] for v in key["items"].values()})
     per_label, per_prompt = {}, {}
@@ -234,7 +255,7 @@ def main(argv=None) -> int:
         "key": str(args.key), "key_sha256": hashlib.sha256(args.key.read_bytes()).hexdigest(),
         "set_sha256": key.get("set_sha256"), "sources": key.get("sources"),
         "scorers": sheet_info, "resolved_scores": len(resolved),
-        "agreement": agreement(sheets, items), "per_label": per_label, "comparisons": comparisons,
+        "agreement": agreement(sheets), "per_label": per_label, "comparisons": comparisons,
     }
     args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"{'label':<14}{'A+B+C':>14}{'A=2':>8}{'D=1':>8}")
