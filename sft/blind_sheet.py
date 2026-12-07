@@ -60,7 +60,8 @@ def main(argv=None) -> int:
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     key = {}
-    with open(args.out_dir / "sheet.csv", "w", encoding="utf-8", newline="") as f:
+    # utf-8-sig: Excel on Windows needs the BOM to show non-ASCII text correctly.
+    with open(args.out_dir / "sheet.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f)
         w.writerow(["item", "category", "check", "conversation", "reply", "A", "B", "C", "D", "notes"])
         for n, it in enumerate(items):
@@ -69,7 +70,9 @@ def main(argv=None) -> int:
             w.writerow([item_id, pr["category"], pr["check"], conversation_text(pr["messages"]),
                         it["reply"], "", "", "", "", ""])
             key[item_id] = {"label": it["label"], "prompt_id": it["prompt_id"],
-                            "stop_reason": it["stop_reason"]}
+                            "stop_reason": it["stop_reason"],
+                            # lets sft/score_blind.py check that a filled sheet still has the right reply per item
+                            "reply_sha256": hashlib.sha256(it["reply"].encode("utf-8")).hexdigest()}
     (args.out_dir / "key.json").write_text(json.dumps({
         "seed": args.seed, "set": str(args.set), "set_sha256": sha256_file(args.set),
         "sources": sources, "items": key}, indent=2) + "\n", encoding="utf-8")

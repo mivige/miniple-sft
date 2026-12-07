@@ -459,6 +459,57 @@ three tips for staying focused while studying." and "Explain in detail how photo
 step."; the base model on 4 IFEval prompts (keys 13, 16, 19, 24, 64 new tokens) to test the pipeline. No
 output on the preregistered prompts and no SFT output on IFEval was generated before the set was frozen.
 
+### Blind scoring, failure-case candidates and the prompt-echo analysis (2026-12-07)
+
+**Blind sheet.**
+- Models in the sheet, as proposed by P3 and to be confirmed by the team: base `plain`, base `chat`, control, A and B
+  at seed 1337. That makes 300 replies. The other seeds are left out to keep the work per scorer at 300 replies.
+- Generated with `sft/blind_sheet.py --seed 20261207` into `runs/eval/blind/`:
+  - `sheet.csv`, SHA256 `7f1a56f2d1f5a4778e9226318f0a88436247b24e2004ebdb3c501a0900d2e4e3`;
+  - `key.json`, SHA256 `0647d97f0ff4ce49fb2e3f299dc90ea61ac966de309a532c5bcf27c0067621b1`.
+- A first sheet, made with the default seed 20261128, was deleted unused. A check printed the model labels of its
+  first 10 items in a session a scorer (P3) could see, so the sheet was regenerated with a new seed.
+
+Two code changes:
+- `blind_sheet.py` now writes UTF-8 with BOM, so Excel opens it correctly.
+- The key stores the SHA256 of each reply.
+
+**Scoring script.** `sft/score_blind.py`, with tests in `tests/test_score_blind.py`. It follows `RUBRIC.md`:
+- a 2-point disagreement on A, B or C stops the script and lists the items in `to_discuss.csv`; the agreed scores
+  go in `--resolved`;
+- otherwise the mean over the scorers is used;
+- agreement is reported as exact agreement and quadratic-weighted Cohen's kappa per criterion;
+- per model: mean A+B+C (± SE over the 60 prompts, also per category), share A = 2, share D = 1.
+
+Paired comparisons (`--compare`) are exploratory, since the rubric does not preregister them.
+
+Instructions for the scorers: `docs/P3_blind_scoring.md`.
+
+**Failure-case candidates** (`sft/failure_candidates.py`).
+- Five rules (R1–R5), fixed before reading the matching outputs, select IFEval prompts by the per-prompt
+  results of the base, the 3 control seeds and the 3 B seeds.
+- Matches: R1 92, R2 20, R3 20, R4 40, R5 21. The first 4 per rule, with excerpts, are in
+  `runs/eval/failure_candidates.md`.
+- IFEval only, so the preregistered set stays blind. The final pick is made with P1.
+
+**IFEval and copying the prompt** (`sft/ifeval_echo.py`, post hoc). Reading the candidates showed that the base,
+in `chat`, usually repeats the request before anything else. Measured:
+- The official verifier on the prompt text itself, used as the reply, gives **26.5% prompt strict** and 37.3%
+  instruction strict. That is higher than every evaluated model.
+- Echo means that the reply's first 40 words contain 8 consecutive words of the prompt's start.
+  - Base `chat`: 401/509 replies echo the prompt. For 68 of its 112 passing prompts, the reply echoes and the
+    prompt alone passes. 160 of its 271 passed instructions are counted this way, among them 28/31 `keywords:existence`
+    and 28/30 `title`.
+  - Base `plain`: 248 echoes; 35 of 114 passing prompts.
+  - Control: 14, 19 and 20 echoes (seeds 1337, 1338, 1339); 1, 0 and 3 passes.
+  - A: 16 echoes, 2 passes; B: 27 echoes, 3 passes.
+- These counts show that the copy is enough, not that it is the cause.
+
+**Corrections to the report.**
+- *The base's IFEval advantage on keywords.* It was called a length artefact; it comes from copying the prompt.
+- *`repeat_prompt` at 0% for SFT.* It was attributed to loops. On these 40 prompts the control loops in only 5, 7 and 7
+  replies (seeds 1339, 1337, 1338). In 20, 21 and 24 it answers in under 100 tokens without the repetition.
+
 ## Open points
 
 - Blind scoring of the preregistered set. All outputs exist:
@@ -466,7 +517,7 @@ output on the preregistered prompts and no SFT output on IFEval was generated be
   - the 3 arms × 3 seeds;
   - the 0.1× control.
 
-  Open team decision: which models go into one sheet (`sft/blind_sheet.py`) and who the ≥ 2 scorers are.
+  The sheet is generated (see 2026-12-07). Open team decision: confirm the five models and name the ≥ 2 scorers.
 - Failure cases of the final checkpoints, to be selected with P1.
 - Train/dev curves, with P2.
 - Done: the IFEval subset and the preregistered set were sent to P1 and P2 before the final runs; P1/P2 built `data/sft_decontam`.

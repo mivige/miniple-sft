@@ -9,7 +9,7 @@ Draft of the evaluation part of the team report (`templates/REPORT.md`): the pro
   - the three arms × three seeds, on dev and test;
   - a full-data control at LR 0.1×;
   - the LR-grid pilots;
-- the preregistered set is not scored yet; blind scoring is pending.
+- the preregistered set is not scored yet: the blind sheet is ready (2026-12-07), and scoring by at least two team members is pending.
 
 Source of every number: `docs/P3_decisions.md` and the JSON files under `runs/eval/`.
 
@@ -57,6 +57,15 @@ looked at:
 prompts was generated (commit `92c015a`). Outputs of all models are shuffled with a fixed seed and
 anonymized. At least two team members score each reply independently; inter-rater agreement is
 reported. No LLM judge is used.
+- **Sheet.** `sft/blind_sheet.py` writes `sheet.csv` (shuffled, model names removed) and a separate `key.json`. The key
+  stores the SHA256 of every reply, so a filled sheet whose rows were edited or misaligned is rejected.
+- **Scoring.** `sft/score_blind.py` applies the rubric:
+  - agreement per criterion: exact agreement and quadratic-weighted Cohen's kappa;
+  - 2-point disagreements on A/B/C are listed for discussion, and the agreed score is recorded;
+  - otherwise the scorers' mean is used;
+  - per model: mean A+B+C (overall and per category), share A = 2, share D = 1.
+- **Models in the sheet.** Base `plain` and `chat`, and control, A and B at seed 1337: 300 replies.
+- **Instructions for the scorers.** In `docs/P3_blind_scoring.md`.
 
 **Decontamination.** The tuning data are checked against both evaluation sets with P1's normalization
 and 13-gram hashes (`sft/eval_decontam.py`, frozen match file SHA256 `bb4132f3…`).
@@ -77,14 +86,16 @@ and 13-gram hashes (`sft/eval_decontam.py`, frozen match file SHA256 `bb4132f3�
   frozen CE 2.799782 vs 2.799718; HellaSwag +0.07 pp, PIQA −0.22 pp, ARC-E −0.04 pp, ARC-C +0.43 pp.
   Every difference is below one standard error. Base and SFT are therefore always compared under the
   same P3 setup, never against the `BASELINE.md` numbers.
-- **Unit tests.** `tests/test_eval_assistant_loss.py`, `test_chat_generate.py`, `test_eval_decontam.py`
-  and `test_eval_checkpoint.py` (18 tests). They cover:
+- **Unit tests.** `tests/test_eval_assistant_loss.py`, `test_chat_generate.py`, `test_eval_decontam.py`,
+  `test_eval_checkpoint.py` and `test_score_blind.py` (23 tests). They cover:
   - shifted assistant-only targets;
   - padding invariance;
   - token-weighted mean;
   - KV cache equal to a full forward beyond the local window;
   - decontamination matching;
-  - the SHA256 guard.
+  - the SHA256 guard;
+  - the blind sheet (no model names, reply hashes);
+  - the scoring: agreement, the 2-point disagreements and their resolution, rejection of invalid or altered sheets.
 
 ## 2. Reproduction
 
@@ -98,6 +109,20 @@ python sft/eval_checkpoint.py --checkpoint <ckpt.pt> --expected-sha256 <sha256> 
 python sft/eval_checkpoint.py --checkpoint baselines/50b/final_l3_mix.pt \
     --out-dir runs/eval/base50b --conditions plain chat    # base model
 ```
+
+Preregistered set, blind scoring:
+
+```
+python sft/blind_sheet.py --set sft/eval_sets/prompt_set.jsonl --seed 20261207 --out-dir runs/eval/blind \
+    --gen base_plain=runs/eval/base50b/prompt_set_plain.jsonl --gen base_chat=runs/eval/base50b/prompt_set_chat.jsonl \
+    --gen control=runs/eval/final_control/prompt_set_chat.jsonl --gen trtA=runs/eval/final_trtA/prompt_set_chat.jsonl \
+    --gen trtB=runs/eval/final_trtB/prompt_set_chat.jsonl
+python sft/score_blind.py --key runs/eval/blind/key.json --sheet <s1>=<filled1.csv> --sheet <s2>=<filled2.csv> \
+    [--resolved runs/eval/blind/resolved.csv] --out runs/eval/blind/scores.json
+```
+
+Post-hoc analyses (CPU): `python sft/ifeval_echo.py --runs <run>/ifeval_chat ... --out runs/eval/ifeval_echo.json`
+and `python sft/failure_candidates.py --out runs/eval/failure_candidates.md`.
 
 Chat inference, the same generator as in the evaluation:
 `python sft/chat_generate.py --checkpoint <ckpt.pt> --prompt "..."`.
@@ -264,6 +289,43 @@ decay starts earlier and equal updates are not comparable.
   points do not rank learning rates; only final values are compared.
 - A's train loss is an all-token loss and is not comparable with the other arms, so it has its own panel.
 
+### 3.7 IFEval and copying the prompt (post hoc)
+
+The failure-case review showed that the base model, in `chat`, usually starts its reply by repeating the
+request. Many IFEval checks are met by the request text itself:
+- the `<<title>>` example;
+- the required keywords;
+- the answer options of `constrained_response`;
+- the request that `repeat_prompt` asks to copy.
+
+`sft/ifeval_echo.py` measures this.
+- *Prompt as reply*: the official verifier applied to the prompt text itself, used as the reply.
+- *Echo*: the reply's first 40 words contain 8 consecutive words from the start of the prompt.
+- *By echo*: an instruction is counted here when the reply echoes the prompt and the prompt alone also
+  passes that instruction.
+
+Both rules were written after seeing the outputs. The counts show that the copied prompt is enough to pass,
+not that it is the cause.
+
+| Replies | Echo the prompt (of 509) | IFEval prompt strict | Prompt-level passes with echo, where the prompt alone also passes | Instructions passed, of which by echo |
+|---|---:|---:|---:|---:|
+| Prompt text used as the reply | — | **26.5%** | — | 37.3% of 782 |
+| Base, chat | 401 | 22.0% | 68 of 112 | 160 of 271 |
+| Base, plain | 248 | 22.4% | 35 of 114 | 86 of 270 |
+| Control, seeds 1337 / 1338 / 1339 | 14 / 19 / 20 | 20.2 / 19.4 / 18.7% | 1 / 0 / 3 | 6 / 5 / 8 |
+| Treatment A, seed 1337 | 16 | 21.4% | 2 of 109 | 7 of 268 |
+| Treatment B, seed 1337 | 27 | 9.8% | 3 of 50 | 9 of 150 |
+
+- **The trivial reply wins.** Returning the prompt unchanged scores higher on prompt-level strict than every
+  model we evaluated.
+- **The base relies on the copy.**
+  - In `chat`, 68 of its 112 passing prompts echo the request, and the request alone passes them.
+  - The same holds for 28 of its 31 `keywords:existence` passes and 28 of its 30 `title` passes.
+- **SFT almost never copies.**
+
+So the base's IFEval score is mostly not instruction following. The SFT models reach a similar score mostly
+without the copy. We report IFEval as is, since the subset and verifier are frozen, and read it with this table.
+
 ## 4. Interpretation
 
 Three seeds per arm. Differences are called consistent only when they have the same sign on all three seeds.
@@ -298,14 +360,16 @@ Three seeds per arm. Differences are called consistent only when they have the s
   On IFEval, the control does not beat the base: 19.4 ± 0.8% against 22.0%, McNemar p = 0.17–0.48 on the three seeds.
   - **Where SFT wins:** constraints that need a short, structured reply, for example forbidden words
     6% → 37% and bullet lists 10% → 29%.
-  - **Where SFT loses:** checks that a 1,280-token reply passes by chance, for example
-    `keywords:existence` 84% → 19%.
-  - **Consequence:** the base's score is partly a length artefact, so IFEval numbers are always read
-    together with the reply diagnostics.
+  - **Where SFT loses:** checks that the request text itself satisfies, for example `keywords:existence`
+    84% → 20%. The base passes 28 of its 31 keyword checks with a reply that echoes the request (3.7).
+  - **Consequence:** most of the base's IFEval score comes from copying the prompt.
+    - Returning the prompt unchanged scores 26.5%, more than any model.
+    - IFEval numbers are always read together with the echo table and the reply diagnostics.
 - **Repetition loops.** SFT increases them: 61–128 of 509 replies over the 9 runs, against 45 for the base in `chat`. A
   part of the SFT replies hit the token limit inside a loop instead of ending.
-  - `combination:repeat_prompt` falls to 0% for every SFT arm: instead of repeating the request, the model
-    repeats a fragment in a loop.
+  - `combination:repeat_prompt` falls to 0% for every SFT arm. On those 40 prompts the control loops only in 5–7
+    replies, depending on the seed. In about half (20–24), it answers in under 100 tokens and skips the requested
+    repetition: SFT taught it to answer directly. The base passes 11 of them by echoing.
 - **Forgetting is substantial, and it scales with the learning rate.**
   - The control loses 1.9–7.7 pp on the four benchmarks, and its frozen CE rises from 2.80 to 3.45. The control's
     seed SD is at most 0.4 pp on each benchmark and 0.001 on frozen CE.
@@ -328,9 +392,25 @@ Three seeds per arm. Differences are called consistent only when they have the s
 From IFEval only, so far. Preregistered-set outputs are not quoted here until the blind scoring is
 done, so the scorers are not unblinded.
 
+Candidates are selected by fixed rules (`sft/failure_candidates.py` → `runs/eval/failure_candidates.md`). The number of
+IFEval prompts matching each rule:
+- R1: the base hits the limit where the control passes, 92;
+- R2: a loop in all 3 control seeds, 20;
+- R3: B drops the title that all control seeds give, 20;
+- R4: `repeat_prompt` missed by all control seeds, 40;
+- R5: a keyword kept by the base and lost by all control seeds, 21.
+
+The final pick is made with P1. Seed 1337 unless noted:
+
 | Model | Item | What happens |
 |---|---|---|
 | Base, chat | most prompts | Never emits `<\|assistant_end\|>`; continues until the token limit (442/509) |
+| Base, chat vs control | IFEval 227 (`constrained_response`) | The base copies the question and the answer options, then degenerates (`ommendation:` repeated) until the limit, and passes only through the copy. The control answers "My answer is yes." in 5 tokens. |
+| Control | IFEval 1069 (email, ≥ 500 words, keywords) | A plausible email template, then `[Your Name]` 255 times until the limit; the keywords are never used. |
+| Control | IFEval 321 (JSON pitch) | Starts valid JSON, then counts `"tip": "$1.00"`, `"$2.00"`, … up to the limit. |
+| Control | IFEval 288 (`repeat_prompt`) | Answers directly ("Yes, ballistics … is an actual science.") without repeating the request. |
+| Control | IFEval 1180 (title, two responses) | Correct `<<title>>`, but incoherent content ("worms are … carnivorous animals"). |
+| Treatment B vs control | IFEval 337 (riddle, ≥ 400 words, title) | B: "The house that is not a house is a house that is not a house." (16 tokens, no title). Control: `<<Riddle of the House>>` and a long story. |
 | Pilot 0.3× | IFEval 1561 (`repeat_prompt`, `title`) | Instead of repeating the request, outputs `<<new fashion company>>` in a loop until the limit |
 | Pilot 0.3× | IFEval 1531 (`keywords:existence`, HTML) | Valid HTML start, then nested `<script>` tags in a loop; keywords never used |
 | Pilot 0.3× | IFEval 1379 (6 highlights, limerick) | One highlighted line instead of a limerick; stops early |
@@ -364,6 +444,11 @@ done, so the scorers are not unblinded.
   - The McNemar comparisons are uncorrected for multiple tests. The B effect would survive any
     correction; the others are not significant anyway.
   - The 3-seed permutation test and the t-tests on loss were chosen after the seed-1337 results.
+- **Post-hoc analyses.** The prompt-echo analysis (3.7) and the failure-case rules were defined after seeing the
+  outputs. They describe the scores; they do not test a hypothesis.
+- **Blindness of the scoring.** The sheet hides the model names, but base replies are often recognizable: they copy
+  the prompt and run to the limit. The scorers are team members who have seen IFEval outputs. No one has seen
+  preregistered-set outputs.
 - **Not done yet.** The preregistered set is not scored.
 
 ## 7. Artifact index
@@ -381,5 +466,9 @@ done, so the scorers are not unblinded.
 | Final checkpoints, seeds 1338/1339 | `runs/eval/final_{control,trtA,trtB}_s{1338,1339}/` (same files) | in `docs/P3_decisions.md` |
 | Full-data control at LR 0.1× | `runs/eval/final_control_lr0.1x/` (same files) | `48c16fa5…1fb0` |
 | LR-grid pilots | `runs/eval/pilot150k_lr{0.03,0.1,0.6,1}x/` (`summary.json`, `dev_loss.json`, `frozen_ce.json`, `retention.json`) | in `docs/SFT_LEDGER.md` |
+
+| Blind sheet and key | `runs/eval/blind/{sheet.csv,key.json}` (seed 20261207) | `7f1a56f2…e4e3` / `0647d97f…21b6` |
+| IFEval echo analysis | `runs/eval/ifeval_echo.json` | — |
+| Failure-case candidates | `runs/eval/failure_candidates.md` | — |
 
 `runs/` is not in Git; the evaluation JSON files are to be attached to the submission.
