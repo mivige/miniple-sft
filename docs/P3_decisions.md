@@ -535,6 +535,48 @@ in `chat`, usually repeats the request before anything else. Measured:
 - *`repeat_prompt` at 0% for SFT.* It was attributed to loops. On these 40 prompts the control loops in only 5, 7 and 7
   replies (seeds 1339, 1337, 1338). In 20, 21 and 24 it answers in under 100 tokens without the repetition.
 
+### Blind scoring: the three sheets and the disagreements (2026-12-08)
+
+The three filled sheets are in `runs/eval/blind/filled/`. SHA256:
+- P1 `eabc202b…`;
+- P2 `e32fb0c2…`;
+- P3 `3f0ef9df…`.
+
+`score_blind.py` accepts all three: 300 items each, reply hashes as in the key, valid scores. Notes: 2 rows (P1), none
+from P2 and P3.
+
+Agreement over the 300 replies:
+
+| Criterion | Exact agreement, mean over pairs | Quadratic-weighted κ, mean over pairs | κ per pair (P1-P2, P1-P3, P2-P3) |
+|---|---|---|---|
+| A (follows the check) | 0.740 | 0.670 | 0.677, 0.673, 0.659 |
+| B (content) | 0.803 | 0.798 | 0.822, 0.796, 0.776 |
+| C (fluency) | 0.849 | 0.823 | 0.822, 0.828, 0.820 |
+| D (acceptable, 0/1) | 0.938 | 0.870 | 0.855, 0.806, 0.949 |
+
+**2-point disagreements.** There are 86 2-point disagreements on 69 replies, where at least one scorer gave 0 and
+another gave 2:
+- by criterion: A 36, B 23, C 27;
+- by category: nonsense 28, multi_turn 19, brief 15, task 12, format 12.
+
+The rubric says these are discussed and the agreed score recorded, so the script stops.
+
+Decisions:
+- **No model-level result is computed before the discussion.** The rule that the mean is used only for 1-point
+  disagreements is kept. A majority or median rule over three scorers would be a change made after seeing the scores.
+- **Discussion page.** `sft/blind_discuss.py` writes `runs/eval/blind/discuss.html`, a read-only page. For each of
+  the 69 replies it shows:
+  - check, conversation and reply;
+  - the disputed criteria with the three scores;
+  - the notes.
+
+  It reads only the filled sheets, not the key, so the discussion stays blind.
+- **Where the agreed scores go.** They go in the `score` column of `runs/eval/blind/resolved.csv`, a copy of
+  `to_discuss.csv`.
+  - `score_blind.py --resolved` now skips rows with an empty score, so a partly filled file is accepted.
+  - The rows still open are listed again in `to_discuss.csv`, which no longer overwrites the agreed scores.
+- **Tests.** The test of the 2-point rule also covers the page and a partly filled resolved file. The 24 P3 tests pass.
+
 ## Open points
 
 - Blind scoring of the preregistered set. All outputs exist:
@@ -542,7 +584,20 @@ in `chat`, usually repeats the request before anything else. Measured:
   - the 3 arms × 3 seeds;
   - the 0.1× control.
 
-  The sheets are generated, an identical copy per team member (see 2026-12-07). Waiting for the three filled sheets.
+  The three sheets are filled (2026-12-08). Next steps:
+  - the team discusses the 86 2-point disagreements;
+  - then `score_blind.py --resolved` gives the results.
+
+  After the report, publish the blind-scoring package in `docs/eval/blind/` (P2's proposal):
+  - key;
+  - the three sheets;
+  - the resolved scores;
+  - `scores.json`;
+  - the command used.
+
+  Before publishing:
+  - check the notes;
+  - check that scorers appear only as P1/P2/P3.
 - Failure cases of the final checkpoints, to be selected with P1.
 - Train/dev curves, with P2.
 - Done: the IFEval subset and the preregistered set were sent to P1 and P2 before the final runs; P1/P2 built `data/sft_decontam`.

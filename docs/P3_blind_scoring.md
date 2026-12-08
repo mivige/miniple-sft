@@ -58,9 +58,14 @@ Fill only `A`, `B`, `C` and `D`, plus `notes` if useful.
 1. Put the filled sheets in `runs/eval/blind/filled/` and run `python sft/score_blind.py --key runs/eval/blind/key.json --sheet P1=runs/eval/blind/filled/sheet_P1.csv --sheet P2=runs/eval/blind/filled/sheet_P2.csv --sheet P3=runs/eval/blind/filled/sheet_P3.csv --out runs/eval/blind/scores.json`.
    - The script checks that each sheet has all 300 items, unaltered, with valid scores.
 2. If any two scorers differ by 2 points on A, B or C, the script writes `runs/eval/blind/to_discuss.csv` and stops.
-   - The three scorers discuss those items, still using only the item ids, and write the agreed value in the
-     `score` column.
-   - Then rerun the command with `--resolved runs/eval/blind/to_discuss.csv`.
+   - Copy it to `runs/eval/blind/resolved.csv`.
+   - Build the discussion page:
+     `python sft/blind_discuss.py --discuss runs/eval/blind/to_discuss.csv --sheet P1=runs/eval/blind/filled/sheet_P1.csv --sheet P2=runs/eval/blind/filled/sheet_P2.csv --sheet P3=runs/eval/blind/filled/sheet_P3.csv --out runs/eval/blind/discuss.html`.
+     It shows each reply with the three scores and the notes, never the model.
+   - The three scorers discuss each row, apply the rubric, and write the agreed value in the `score` column of
+     `resolved.csv`.
+   - Then rerun the command with `--resolved runs/eval/blind/resolved.csv`. Rows with an empty score are listed again
+     in `to_discuss.csv`.
 3. The results go into `docs/REPORT_P3_evaluation.md` and `docs/P3_decisions.md`:
    - per model: mean A+B+C, share A = 2, share D = 1;
    - agreement between the scorers.

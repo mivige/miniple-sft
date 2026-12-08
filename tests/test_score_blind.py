@@ -9,11 +9,16 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from sft import blind_sheet, score_blind  # noqa: E402
+from sft import blind_discuss, blind_sheet, score_blind  # noqa: E402
 
 
 def write_jsonl(path, rows):
     path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def read_rows(path):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
 
 
 class BlindScoringTests(unittest.TestCase):
@@ -81,7 +86,12 @@ class BlindScoringTests(unittest.TestCase):
             todo = list(csv.DictReader(f))
         self.assertEqual(len(todo), 1)
         self.assertEqual(todo[0]["criterion"], "A")
+        page = blind_discuss.build(todo, {"s1": read_rows(s1), "s2": read_rows(s2)})
+        self.assertIn(todo[0]["item"], page)
+        self.assertNotIn("m1", page.replace("m1 answer", ""))  # no label outside the reply text
         res = self.d / "blind" / "resolved.csv"
+        res.write_text(f"item,criterion,score\n{todo[0]['item']},A,\n", encoding="utf-8")  # not agreed yet
+        self.assertEqual(self.run_score("--sheet", f"s1={s1}", "--sheet", f"s2={s2}", "--resolved", str(res)), 2)
         res.write_text(f"item,criterion,score\n{todo[0]['item']},A,1\n", encoding="utf-8")
         self.assertEqual(self.run_score("--sheet", f"s1={s1}", "--sheet", f"s2={s2}", "--resolved", str(res)), 0)
         r = json.loads((self.d / "blind" / "scores.json").read_text(encoding="utf-8"))

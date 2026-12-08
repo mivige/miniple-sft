@@ -133,6 +133,8 @@ def read_resolved(path: Path | None) -> dict[tuple[str, str], int]:
     with open(path, encoding="utf-8-sig", newline="") as f:
         out = {}
         for r in csv.DictReader(f):
+            if not (r.get("score") or "").strip():
+                continue  # not agreed yet: score_blind lists it again in to_discuss.csv
             c, s = r["criterion"].strip(), int(r["score"])
             if c not in CRITERIA or s not in CRITERIA[c]:
                 raise ValueError(f"{path}: invalid resolved score {r}")
