@@ -495,6 +495,17 @@ Paired comparisons (`--compare`) are exploratory, since the rubric does not prer
 
 Instructions for the scorers: `docs/P3_blind_scoring.md`.
 
+**Scoring page by P2** (2026-12-08). `sft/blind_scorer.html`, merged in `795ca40`, is optional for the scorers.
+P3 reviewed it:
+- it makes no network requests, loads no external files, shows only the chosen sheet and writes only `A`–`D`
+  and `notes`;
+- a Python port of its CSV parser and writer, run on the real `sheet.csv`, gives the same bytes as Python's
+  `csv.writer`, and all 300 reply hashes match the key;
+- the browser's `file.text()` drops the leading BOM, so a sheet saved by the page has none. `score_blind.py` reads
+  it either way (`utf-8-sig`). Only Excel would need it imported as UTF-8.
+
+Still to do: check the same on a real partial sheet saved by the page.
+
 **Failure-case candidates** (`sft/failure_candidates.py`).
 - Five rules (R1–R5), fixed before reading the matching outputs, select IFEval prompts by the per-prompt
   results of the base, the 3 control seeds and the 3 B seeds.

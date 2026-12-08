@@ -27,6 +27,15 @@ Columns:
 
 Fill only `A`, `B`, `C` and `D`, plus `notes` if useful.
 
+**Optional:** `sft/blind_scorer.html` (by P2). Open it in Chrome or Edge and choose your sheet.
+- It shows one reply per screen with the rubric as buttons (keys 0/1/2), and only the rows that are not yet scored.
+- It saves into the same CSV after every change, so you can score in several sittings. In Firefox, use
+  *Download CSV* instead.
+- It writes only `A`–`D` and `notes`, and makes no network requests.
+- P3 checked that the sheet it writes back passes the reply-hash check of `sft/score_blind.py`.
+- Use either the page or a spreadsheet for your sheet, not both. If you later open a file saved by the page in Excel,
+  import it as UTF-8.
+
 | Column | Values | Meaning (short version; the rubric is authoritative) |
 |---|---|---|
 | A | 0 / 1 / 2 | the `check` is not met / partly met / fully met |
