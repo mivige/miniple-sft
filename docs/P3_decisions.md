@@ -504,7 +504,11 @@ P3 reviewed it:
 - the browser's `file.text()` drops the leading BOM, so a sheet saved by the page has none. `score_blind.py` reads
   it either way (`utf-8-sig`). Only Excel would need it imported as UTF-8.
 
-Still to do: check the same on a real partial sheet saved by the page.
+Checked on a real partial sheet saved by the page (P2, 3 rows scored, file not kept in the repo):
+- 0 reply-hash mismatches, no fixed column changed, no invalid values;
+- `score_blind.py` rejects it only for the 1,188 empty score cells, as expected for a partial sheet;
+- the file is 9 bytes larger than `sheet.csv`: +12 for the scores, −3 for the dropped BOM. So, apart from the scores,
+  it is byte-identical. The scores were not looked at.
 
 **Failure-case candidates** (`sft/failure_candidates.py`).
 - Five rules (R1–R5), fixed before reading the matching outputs, select IFEval prompts by the per-prompt
