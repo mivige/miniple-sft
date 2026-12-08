@@ -260,6 +260,23 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
     `docs/P3_blind_scoring.md`); (2) failure case con P3, dopo la valutazione
     cieca, con le cause legate ai dati; (3) sezione *Data and template* del
     report.
+- **2026-12-08** — Bozza `docs/REPORT_P1_data.md` (in inglese, stile P2/P3),
+  sezioni 1–9 + References scritte; manca solo la parte dei failure case con P3 (sez. 7).
+  - Verificato sul paper di SmolLM2 (HTML v1 + Tabella 10 controllata da me sul
+    PDF): IFEval UltraChat 27.26 contro SmolTalk 46.67 (base 1.7B, 1 epoca).
+  - Nuovi script in repo (prima erano fuori da git):
+    `sft/check_sft_data.py` (controllo indipendente, porting di
+    `data/sft_explore/independent_check.py` con `--data-dir`),
+    `sft/data_stats.py` (statistiche per split), `sft/instruction_patterns.py`
+    (conteggi delle istruzioni IFEval nel train). Controllati: riproducono il
+    manifest su dev/test e i numeri del ledger di P2.
+  - Controllo indipendente su `data/sft_decontam`: Jaccard esatto ≥ 0.8 = 0
+    (max 0.774), ≥ 0.5 = 197, nessun lato user uguale tra split, 0 benchmark,
+    0 errori di struttura su 9,056 righe, SHA256 = manifest.
+  - Risultato nuovo: senza `smol-contraints` il train ha 20 richieste di titolo
+    `<<…>>` (su 6,261), 124 di placeholder (su 8,206), 2 di "My answer is
+    yes/no" (su 69); "repeat the request" ha al massimo 13 casi in tutto il
+    train. B toglie il 7.0% delle conversazioni ma solo l'1.5% dei token con loss.
 
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 
