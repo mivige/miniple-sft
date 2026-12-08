@@ -237,6 +237,30 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   Lanciato `python -m sft.eval_decontam --src data/sft --out data/sft_decontam`
   (6,5 min su CPU). Risultati nella sezione "Decontaminazione IFEval e prompt set".
 
+- **2026-12-08** — Recap dopo il lavoro di P2 e P3 (`git pull`, `main` = `ac4a65e`).
+  I miei 24 test passano ancora.
+  - *P2 (finito):* 3 arm × 3 seed (1337/1338/1339), LR 0.3×, 1 epoca, più un
+    controllo a LR 0.1×. Control e A su `data/sft_decontam`; B su
+    `data/sft_decontam_no_smol-contraints`, costruito da P2 con
+    `sft/make_train_variant.py` e con un suo manifest (hash del padre, regola,
+    conteggi, SHA256). Convenzioni confermate: `x = ids[:-1]`, `y = ids[1:]`,
+    loss dove `mask[1:] == 1`, una conversazione per riga, padding a destra,
+    niente packing.
+  - *P3 (quasi finito):* il risultato chiave è legato ai dati. B (senza
+    `smol-contraints`) crolla su IFEval prompt strict: 9.7% contro 19.4% del
+    control (McNemar p ≈ 1e-9 su ogni seed). Tra A e control non c'è una
+    differenza netta su IFEval. Il base "passa" IFEval soprattutto ricopiando
+    il prompt. Dopo la SFT peggiorano i benchmark e la CE congelata (2.80 → 3.45).
+  - *Issue P1, spuntate oggi:* decontaminazione IFEval + prompt set (solo train;
+    5 match lasciati in dev/test, falsi positivi di boilerplate, scelta
+    voluta), variante per l'ablation (fatta da P2) e "no evaluation prompt or
+    benchmark example in the training data" (con il limite dei 13-grammi:
+    non vedono le parafrasi).
+  - *Da fare:* (1) votare le 300 risposte del set cieco (`sheet_P1.csv`,
+    `docs/P3_blind_scoring.md`); (2) failure case con P3, dopo la valutazione
+    cieca, con le cause legate ai dati; (3) sezione *Data and template* del
+    report.
+
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 
 File di match: `sft/eval_sets/decontam_ngrams.json`, SHA256
@@ -394,13 +418,17 @@ decontaminazione IFEval): branch → PR → merge.
 > I dettagli (regole, conteggi, verifiche) sono in `docs/RICK.md` e nel
 > commento sull'issue. Ditemi se qualcosa non torna!
 
-**In attesa di risposta:**
-- **P2:** conferma di `mask[1:]`; taglio `ids[:-1]` o `ids`; packing o padding.
-- **P3:** ~~subset IFEval e prompt set congelati~~ (fatto il 2026-11-28, vedi sopra); decisione su `smol-contraints`.
-- **P2:** trattamento B (senza `smol-contraints`) da costruire da `data/sft_decontam`, non da `data/sft`.
-- **P3 (punto 3 del suo messaggio, 2026-11-28):** dopo i run finali, ~1 h insieme
-  per scegliere i failure case rappresentativi per il report (voce *After
-  integration* dell'issue).
+**In attesa di risposta** (stato al 2026-12-08):
+- ~~**P2:** conferma di `mask[1:]`; taglio `ids[:-1]` o `ids`; packing o padding.~~
+  Risolto: `x = ids[:-1]`, `y = ids[1:]`, `mask[1:]`; padding a destra, niente packing
+  (`docs/REPORT_P2_training.md`, sezione 1).
+- ~~**P3:** subset IFEval e prompt set congelati; decisione su `smol-contraints`.~~
+  Risolto: set congelati il 2026-11-28; `smol-contraints` tenuto nel control e tolto
+  nell'ablation (treatment B).
+- ~~**P2:** trattamento B da costruire da `data/sft_decontam`.~~ Fatto:
+  `data/sft_decontam_no_smol-contraints` (`docs/SFT_LEDGER.md`).
+- **P3:** ~1 h insieme per scegliere i failure case (voce *After integration*
+  dell'issue). **Ancora aperto**: da fare dopo la valutazione cieca.
 
 **(Superato)** Da fare prima di consegnare: committare lo script e rilanciarlo (il
 manifest registra il commit git e, al momento, una modifica non committata
