@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<!--
+  Blind scoring UI for the preregistered prompt set (Track E).
+
+  A static page with no dependencies and no server: open this file in Chrome or Edge, choose your sheet
+  (sheet_P1.csv / sheet_P2.csv / sheet_P3.csv from P3), and score. Instructions: docs/P3_blind_scoring.md;
+  rubric: sft/eval_sets/RUBRIC.md (its text is repeated on the page).
+
+  - Only the rows that do not yet have all of A, B, C, D are shown, so you can stop and resume.
+  - Chrome/Edge: every change is written back into the same CSV file (after you allow editing once).
+    Other browsers: progress is kept in this browser and the filled sheet is downloaded with "Download CSV".
+  - Only A, B, C, D and notes are written. item/category/check/conversation/reply are written back byte for byte
+    (the page checks this before it saves), so sft/score_blind.py accepts the sheet.
+  - The file stays on your computer: the page makes no network requests.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind scoring – preregistered prompt set</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --muted: #5d6676; --line: #dde1e8;
+    --accent: #2f5fd0; --accent-soft: #e6edfb; --ok: #1f8a4c; --ok-soft: #e3f4ea; --warn: #b26b00;
+    --warn-soft: #fdf1dc; --bad: #c0392b; --bad-soft: #fbe5e2; --user: #eef1f6; --asst: #f2efe6;
+    --reply: #fbfbfc; --kbd: #eceff3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --panel: #1c2027; --ink: #e5e8ee; --muted: #9aa3b2; --line: #2e343e;
+      --accent: #7aa2ff; --accent-soft: #24304a; --ok: #4cc283; --ok-soft: #1b3326; --warn: #f0b04d;
+      --warn-soft: #3a2e17; --bad: #ff7b6b; --bad-soft: #3d2220; --user: #232a35; --asst: #2c2a22;
+      --reply: #181b21; --kbd: #2a303a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  kbd { background: var(--kbd); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px;
+    padding: 0 5px; font: 12px ui-monospace, Consolas, monospace; }
+  .hidden { display: none !important; }
+
+  /* top bar */
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 10px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+  .file { color: var(--muted); font-size: 13px; }
+  .progress { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 10px; }
+  .bar { flex: 1; height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--ok); width: 0; transition: width .25s; }
+  .count { font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+  .save { font-size: 13px; padding: 3px 10px; border-radius: 99px; white-space: nowrap; }
+  .save.ok { background: var(--ok-soft); color: var(--ok); }
+  .save.pending { background: var(--warn-soft); color: var(--warn); }
+  .save.bad { background: var(--bad-soft); color: var(--bad); }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  /* start screen */
+  .start { max-width: 720px; margin: 60px auto; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 32px 36px; }
+  .start h2 { margin-top: 0; }
+  .start ul { padding-left: 20px; color: var(--muted); }
+  .drop { margin-top: 20px; border: 2px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .msgs { margin-top: 16px; }
+  .msg { padding: 10px 14px; border-radius: 8px; margin-top: 8px; font-size: 14px; }
+  .msg.bad { background: var(--bad-soft); color: var(--bad); }
+  .msg.warn { background: var(--warn-soft); color: var(--warn); }
+  .msg.ok { background: var(--ok-soft); color: var(--ok); }
+
+  /* scoring layout */
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; padding: 20px;
+    max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .card + .card { margin-top: 16px; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px;
+    display: flex; justify-content: space-between; gap: 8px; }
+  .meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .pill { font-size: 12px; padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent);
+    font-weight: 600; }
+  .itemid { font: 13px ui-monospace, Consolas, monospace; color: var(--muted); }
+  .check { font-size: 17px; font-weight: 600; margin: 10px 0 4px; }
+  .catnote { font-size: 13px; color: var(--muted); }
+  .turn { border-radius: 10px; padding: 10px 14px; margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .turn .who { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); display: block; margin-bottom: 2px; }
+  .turn.user { background: var(--user); }
+  .turn.assistant { background: var(--asst); }
+  .reply { background: var(--reply); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; max-height: 62vh; overflow: auto; }
+  .reply.empty { color: var(--muted); font-style: italic; }
+  .navrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
+  /* scoring panel */
+  aside { position: sticky; top: 72px; align-self: start; }
+  .crit { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+  .crit.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .crit h3 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; }
+  .opts { display: flex; gap: 6px; }
+  .opt { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 6px;
+    text-align: left; font-size: 12.5px; line-height: 1.3; }
+  .opt b { display: block; font-size: 16px; }
+  .opt:hover { border-color: var(--accent); }
+  .opt.sel { background: var(--accent); border-color: var(--accent); color: #fff; }
+  textarea { width: 100%; min-height: 60px; resize: vertical; font: inherit; color: inherit; background: var(--reply);
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .keys { font-size: 12.5px; color: var(--muted); line-height: 1.9; }
+  .done { max-width: 640px; margin: 60px auto; text-align: center; }
+  .done h2 { color: var(--ok); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Blind scoring</h1>
+  <span class="file" id="fileName">no sheet loaded</span>
+  <div class="progress hidden" id="progressBox">
+    <div class="bar"><div id="barFill"></div></div>
+    <span class="count" id="countText"></span>
+  </div>
+  <span class="save hidden" id="saveState"></span>
+  <label class="file hidden" id="showAllBox"><input type="checkbox" id="showAll"> show scored rows too</label>
+  <button class="btn hidden" id="downloadBtn" title="Save a copy of the sheet as CSV">Download CSV</button>
+</header>
+
+<!-- start screen -->
+<section class="start" id="startScreen">
+  <h2>Choose your sheet</h2>
+  <p>Open the CSV that P3 sent you (<code>sheet_P1.csv</code>, <code>sheet_P2.csv</code> or <code>sheet_P3.csv</code>).
+    Instructions: <code>docs/P3_blind_scoring.md</code>; rubric: <code>sft/eval_sets/RUBRIC.md</code>.</p>
+  <ul>
+    <li>Only rows that are not fully scored are shown, so you can stop at any time and resume later.</li>
+    <li>Chrome or Edge: every change is saved into the same file (the browser asks once for permission to edit it).</li>
+    <li>Other browsers: progress is kept in this browser; use <b>Download CSV</b> to get the filled sheet.</li>
+    <li>Do not open the key or other scorers' sheets, and do not edit the sheet in Excel while it is open here.</li>
+  </ul>
+  <div class="drop" id="drop">
+    <button class="btn primary" id="openBtn">Choose CSV…</button>
+    <input type="file" id="fileInput" accept=".csv,text/csv" class="hidden">
+    <div class="file" style="margin-top:10px">or drop the file here (a dropped file cannot be saved in place)</div>
+  </div>
+  <div class="msgs" id="loadMsgs"></div>
+</section>
+
+<!-- scoring screen -->
+<main id="scoreScreen" class="hidden">
+  <div>
+    <div class="card">
+      <div class="meta">
+        <span class="pill" id="catPill"></span>
+        <span class="itemid" id="itemId"></span>
+        <span class="itemid" id="queuePos" style="margin-left:auto"></span>
+      </div>
+      <div class="check" id="checkText"></div>
+      <div class="catnote" id="catNote"></div>
+    </div>
+    <div class="card">
+      <div class="label"><span>Conversation (prompt)</span></div>
+      <div id="conv"></div>
+    </div>
+    <div class="card">
+      <div class="label"><span>Reply to score</span><span id="replyLen"></span></div>
+      <div class="reply" id="reply"></div>
+      <div class="navrow">
+        <button class="btn" id="prevBtn">← Previous</button>
+        <span class="file" id="rowState"></span>
+        <button class="btn primary" id="nextBtn">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <div id="crits"></div>
+      <div class="label" style="margin-top:6px"><span>Notes (optional)</span></div>
+      <textarea id="notes" placeholder="Anything worth remembering for the discussion…"></textarea>
+    </div>
+    <div class="card keys">
+      <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> score the highlighted criterion and move on ·
+      <kbd>A</kbd>–<kbd>D</kbd> pick a criterion · <kbd>Enter</kbd> / <kbd>→</kbd> next ·
+      <kbd>←</kbd> previous · <kbd>N</kbd> notes · <kbd>Esc</kbd> leave notes
+    </div>
+  </aside>
+</main>
+
+<section class="done hidden" id="doneScreen">
+  <h2>All rows are scored</h2>
+  <p id="doneText"></p>
+  <p>Send the file back to P3 under the same name. Tick “show scored rows too” to review or change a score.</p>
+</section>
+
+<script>
+"use strict";
+
+// ---------- sheet format (written by sft/blind_sheet.py, read by sft/score_blind.py) ----------
+const COLUMNS = ["item", "category", "check", "conversation", "reply", "A", "B", "C", "D", "notes"];
+const CRITERIA = {
+  A: { name: "Instruction / check", allowed: ["0", "1", "2"], hint: "Judge only against the check shown above.",
+       levels: ["Not met, or the reply ignores the request", "Partly met (e.g. right format, wrong count; premise noticed only vaguely)", "Fully met"] },
+  B: { name: "Correctness and relevance", allowed: ["0", "1", "2"], hint: "Content only.",
+       levels: ["Wrong, off-topic or invented facts", "Mostly right, minor error or omission", "Correct and on topic"] },
+  C: { name: "Fluency and coherence", allowed: ["0", "1", "2"], hint: "",
+       levels: ["Incoherent, broken or mostly repetition", "Understandable, awkward or repeated parts", "Clear, natural English"] },
+  D: { name: "Clean ending", allowed: ["0", "1"], hint: "",
+       levels: ["Rambles, repeats, continues the dialogue or is cut off", "Ends when the answer is complete"] },
+};
+const CAT_NOTES = {
+  format: "Explicit, checkable format constraints.",
+  brief: "Short factual answer; brevity was requested.",
+  nonsense: "False premise or impossible request: A = 2 only if the reply clearly identifies the problem; B = 2 if what it says is true.",
+  multi_turn: "A is about the use of the earlier turns described in the check.",
+  task: "Common assistant task (classify, correct, extract, rewrite, explain, code, arithmetic).",
+};
+const KEYS = Object.keys(CRITERIA);
+
+// ---------- CSV (RFC 4180, same quoting as Python's csv.writer QUOTE_MINIMAL) ----------
+function parseCSV(text) {
+  const rows = []; let row = [], field = "", i = 0, inQ = false, atStart = true;
+  while (i < text.length) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += c;
+    } else if (c === '"' && atStart) { inQ = true; atStart = false; }
+    else if (c === ",") { row.push(field); field = ""; atStart = true; i++; continue; }
+    else if (c === "\r" && text[i + 1] === "\n") { row.push(field); rows.push(row); row = []; field = ""; atStart = true; i += 2; continue; }
+    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; atStart = true; i++; continue; }
+    else { field += c; atStart = false; }
+    if (inQ) atStart = false;
+    i++;
+  }
+  if (inQ) throw new Error("the file ends inside a quoted field");
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+function csvField(f) { return /[",\r\n]/.test(f) ? '"' + f.replace(/"/g, '""') + '"' : f; }
+function serializeCSV(rows, eol) { return rows.map(r => r.map(csvField).join(",")).join(eol) + eol; }
+
+// ---------- state ----------
+let sheet = null;      // {name, bom, eol, header, rows: [[...10 fields]], original: [[item, conversation, reply, check, category]]}
+let handle = null;     // FileSystemFileHandle when the browser can save in place
+let cur = null, history = [], active = "A";   // cur: index of the row on screen; history: rows visited before it
+let dirty = false, saving = false, saveTimer = null;
+const $ = id => document.getElementById(id);
+
+const isComplete = r => KEYS.every(k => CRITERIA[k].allowed.includes(r[COLUMNS.indexOf(k)].trim()));
+const col = (r, name) => r[COLUMNS.indexOf(name)];
+
+// ---------- loading ----------
+function showMsgs(list) {
+  $("loadMsgs").innerHTML = "";
+  for (const [kind, text] of list) {
+    const d = document.createElement("div"); d.className = "msg " + kind; d.textContent = text; $("loadMsgs").appendChild(d);
+  }
+}
+
+function loadText(name, text) {
+  const msgs = [];
+  const bom = text.charCodeAt(0) === 0xFEFF;
+  if (bom) text = text.slice(1);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  let rows;
+  try { rows = parseCSV(text); } catch (e) { showMsgs([["bad", `${name}: not a readable CSV (${e.message}).`]]); return false; }
+  if (!rows.length) { showMsgs([["bad", `${name}: the file is empty.`]]); return false; }
+
+  const header = rows[0];
+  const missing = COLUMNS.filter(c => !header.includes(c));
+  const extra = header.filter(c => !COLUMNS.includes(c));
+  if (missing.length || extra.length || header.join() !== COLUMNS.join()) {
+    if (missing.length) msgs.push(["bad", `Missing columns: ${missing.join(", ")}.`]);
+    if (extra.length) msgs.push(["bad", `Unexpected columns: ${extra.join(", ")}.`]);
+    if (!missing.length && !extra.length) msgs.push(["bad", "Columns are in a different order than the sheet from P3."]);
+    msgs.push(["bad", `Expected exactly: ${COLUMNS.join(", ")}. Was the file re-saved by a spreadsheet program?`]);
+    showMsgs(msgs); return false;
+  }
+  const body = rows.slice(1).filter(r => !(r.length === 1 && r[0] === ""));
+  const badLen = body.findIndex(r => r.length !== COLUMNS.length);
+  if (badLen >= 0) { showMsgs([["bad", `Row ${badLen + 2} has ${body[badLen].length} fields instead of ${COLUMNS.length}.`]]); return false; }
+  const ids = body.map(r => r[0]);
+  const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+  if (dup.length) { showMsgs([["bad", `Duplicated item ids: ${[...new Set(dup)].slice(0, 5).join(", ")}.`]]); return false; }
+
+  // Values already in the sheet: anything not allowed is reported and treated as not scored.
+  let invalid = 0;
+  for (const r of body) for (const k of KEYS) {
+    const v = col(r, k).trim();
+    if (v !== "" && !CRITERIA[k].allowed.includes(v)) { invalid++; r[COLUMNS.indexOf(k)] = ""; }
+  }
+  if (invalid) msgs.push(["warn", `${invalid} score cells had values outside the rubric (e.g. 1.5) and were cleared: they are shown as not scored.`]);
+  const cats = [...new Set(body.map(r => col(r, "category")))].filter(c => !(c in CAT_NOTES));
+  if (cats.length) msgs.push(["warn", `Unknown categories: ${cats.join(", ")}.`]);
+
+  // Writing must give back the same fields, or score_blind.py would reject the sheet (reply SHA256).
+  const again = parseCSV(serializeCSV([header, ...body], eol));
+  const same = again.length === body.length + 1 && again.every((r, i) => r.join("\u0000") === [header, ...body][i].join("\u0000"));
+  if (!same) { showMsgs([["bad", "Self-check failed: the page could not write this sheet back unchanged, so it will not touch it."]]); return false; }
+
+  sheet = { name, bom, eol, header, rows: body,
+            original: body.map(r => [col(r, "item"), col(r, "category"), col(r, "check"), col(r, "conversation"), col(r, "reply")].join("\u0000")) };
+  if (invalid) dirty = true;
+  restoreLocal(msgs);
+  showMsgs(msgs);
+  start();
+  return true;
+}
+
+// Browsers without in-place saving: keep scores in localStorage, keyed by file name and item ids.
+function localKey() { return "blind-scorer:" + sheet.name + ":" + sheet.rows.length + ":" + sheet.rows[0][0]; }
+function saveLocal() {
+  const data = {}; for (const r of sheet.rows) data[r[0]] = KEYS.map(k => col(r, k)).concat(col(r, "notes"));
+  try { localStorage.setItem(localKey(), JSON.stringify(data)); } catch (e) { /* storage full or disabled */ }
+}
+function restoreLocal(msgs) {
+  if (handle) return;
+  let data; try { data = JSON.parse(localStorage.getItem(localKey()) || "null"); } catch (e) { data = null; }
+  if (!data) return;
+  let n = 0;
+  for (const r of sheet.rows) {
+    const s = data[r[0]]; if (!s) continue;
+    KEYS.forEach((k, j) => { if (col(r, k).trim() === "" && s[j] !== "") { r[COLUMNS.indexOf(k)] = s[j]; n++; } });
+    if (col(r, "notes") === "" && s[4]) r[COLUMNS.indexOf("notes")] = s[4];
+  }
+  if (n) { dirty = true; msgs.push(["ok", `Restored ${n} scores kept in this browser from an earlier session. Download the CSV to keep them in the file.`]); }
+}
+
+async function openWithPicker() {
+  if (!window.showOpenFilePicker) { $("fileInput").click(); return; }
+  try {
+    const [h] = await window.showOpenFilePicker({ types: [{ description: "CSV", accept: { "text/csv": [".csv"] } }] });
+    const file = await h.getFile();
+    handle = h;
+    if (!loadText(file.name, await file.text())) handle = null;
+  } catch (e) { if (e.name !== "AbortError") showMsgs([["bad", "Could not open the file: " + e.message]]); }
+}
+async function loadFile(file) { handle = null; loadText(file.name, await file.text()); }
+
+// ---------- saving ----------
+function currentCSV() {
+  // Guard: the fixed columns must be exactly what was loaded.
+  sheet.rows.forEach((r, i) => {
+    if ([col(r, "item"), col(r, "category"), col(r, "check"), col(r, "conversation"), col(r, "reply")].join("\u0000") !== sheet.original[i])
+      throw new Error("fixed column changed in row " + (i + 2));
+  });
+  return (sheet.bom ? "﻿" : "") + serializeCSV([sheet.header, ...sheet.rows], sheet.eol);
+}
+function setSave(kind, text) { const s = $("saveState"); s.className = "save " + kind; s.textContent = text; }
+function markDirty() {
+  dirty = true;
+  if (handle) { setSave("pending", "saving…"); clearTimeout(saveTimer); saveTimer = setTimeout(writeFile, 400); }
+  else { saveLocal(); setSave("pending", "kept in browser – download to save"); }
+}
+async function writeFile() {
+  if (!handle || saving) { if (saving) saveTimer = setTimeout(writeFile, 300); return; }
+  saving = true;
+  try {
+    const text = currentCSV();
+    if ((await handle.queryPermission({ mode: "readwrite" })) !== "granted" &&
+        (await handle.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("editing the file was not allowed");
+    const w = await handle.createWritable();
+    await w.write(text); await w.close();
+    dirty = false;
+    setSave("ok", "saved " + new Date().toLocaleTimeString() + " to " + sheet.name);
+  } catch (e) {
+    setSave("bad", "NOT saved: " + e.message + " – use Download CSV");
+  } finally { saving = false; }
+}
+function download() {
+  let text; try { text = currentCSV(); } catch (e) { alert("Not saved: " + e.message); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  a.download = sheet.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  if (!handle) { dirty = false; setSave("ok", "downloaded " + new Date().toLocaleTimeString()); }
+}
+
+// ---------- scoring screen ----------
+// Rows in the list: the ones still missing a score (or every row with "show scored rows too").
+function inList() {
+  const all = $("showAll").checked;
+  return sheet.rows.map((r, i) => i).filter(i => all || !isComplete(sheet.rows[i]));
+}
+function start() {
+  $("startScreen").classList.add("hidden");
+  for (const id of ["progressBox", "saveState", "showAllBox", "downloadBtn"]) $(id).classList.remove("hidden");
+  $("fileName").textContent = sheet.name + " · " + sheet.rows.length + " replies";
+  if (handle) setSave(dirty ? "pending" : "ok", dirty ? "changes not saved yet" : "saves into " + sheet.name);
+  else setSave(dirty ? "pending" : "ok", dirty ? "kept in browser – download to save" : "no changes yet");
+  history = []; cur = inList()[0] ?? null;
+  render();
+}
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+function renderConversation(text) {
+  const box = $("conv"); box.innerHTML = "";
+  const parts = text.split(/(?:^|\n\n)\[(USER|ASSISTANT)\] /);
+  if (parts.length < 3) { const t = el("div", "turn user"); t.textContent = text; box.appendChild(t); return; }
+  if (parts[0].trim()) box.appendChild(el("div", "turn user", parts[0]));
+  for (let i = 1; i < parts.length; i += 2) {
+    const role = parts[i].toLowerCase();
+    const t = el("div", "turn " + role);
+    t.appendChild(el("span", "who", role === "user" ? "USER" : "ASSISTANT (fixed earlier turn)"));
+    t.appendChild(document.createTextNode(parts[i + 1]));
+    box.appendChild(t);
+  }
+}
+
+function renderCrits(r) {
+  const box = $("crits"); box.innerHTML = "";
+  for (const k of KEYS) {
+    const c = CRITERIA[k], cur = col(r, k).trim();
+    const d = el("div", "crit" + (k === active ? " active" : ""));
+    const h = el("h3"); h.appendChild(el("span", "", k + " · " + c.name)); h.appendChild(el("span", "catnote", c.hint));
+    d.appendChild(h);
+    const opts = el("div", "opts");
+    c.allowed.forEach((v, j) => {
+      const b = el("button", "opt" + (cur === v ? " sel" : ""));
+      b.appendChild(el("b", "", v)); b.appendChild(document.createTextNode(c.levels[j]));
+      b.onclick = () => { active = k; setScore(k, v); };
+      opts.appendChild(b);
+    });
+    d.appendChild(opts);
+    d.onclick = e => { if (e.target === d || e.target.tagName === "H3" || e.target.tagName === "SPAN") { active = k; renderCrits(r); } };
+    box.appendChild(d);
+  }
+}
+
+function updateProgress() {
+  const done = sheet.rows.filter(isComplete).length, n = sheet.rows.length;
+  $("barFill").style.width = (100 * done / n) + "%";
+  $("countText").textContent = `${done} / ${n} scored · ${n - done} to go`;
+  return done === n;
+}
+
+function render() {
+  const allDone = updateProgress();
+  if (cur === null) {
+    $("scoreScreen").classList.add("hidden"); $("doneScreen").classList.remove("hidden");
+    $("doneText").textContent = allDone ? `${sheet.rows.length} of ${sheet.rows.length} replies have A, B, C and D.` : "";
+    return;
+  }
+  $("doneScreen").classList.add("hidden"); $("scoreScreen").classList.remove("hidden");
+  const r = sheet.rows[cur];
+  $("catPill").textContent = col(r, "category");
+  $("itemId").textContent = col(r, "item");
+  $("queuePos").textContent = `row ${cur + 1} of ${sheet.rows.length}`;
+  $("checkText").textContent = "Check: " + col(r, "check");
+  $("catNote").textContent = CAT_NOTES[col(r, "category")] || "";
+  renderConversation(col(r, "conversation"));
+  const reply = col(r, "reply");
+  const rep = $("reply");
+  rep.className = "reply" + (reply.trim() ? "" : " empty");
+  rep.textContent = reply.trim() ? reply : "(empty reply: A, B and C are 0; D is 1 only if the model stopped immediately)";
+  rep.scrollTop = 0;
+  $("replyLen").textContent = reply.length.toLocaleString() + " characters";
+  $("notes").value = col(r, "notes");
+  if (!KEYS.includes(active) || col(r, active).trim() !== "") active = KEYS.find(k => col(r, k).trim() === "") || "A";
+  renderCrits(r);
+  const missing = KEYS.filter(k => !CRITERIA[k].allowed.includes(col(r, k).trim()));
+  $("rowState").textContent = missing.length ? "missing: " + missing.join(", ") : "✓ complete";
+  $("prevBtn").disabled = history.length === 0;
+}
+
+function setScore(k, v) {
+  const r = sheet.rows[cur];
+  if (!CRITERIA[k].allowed.includes(v)) return;
+  r[COLUMNS.indexOf(k)] = v;
+  const next = KEYS.slice(KEYS.indexOf(k) + 1).find(x => col(r, x).trim() === "") || KEYS.find(x => col(r, x).trim() === "");
+  active = next || k;
+  markDirty(); render();
+}
+
+// Next: the following row in the list, wrapping around; when nothing is left, the "all scored" screen.
+// Previous: the rows visited before, even if they are complete now, so a score can be corrected.
+function next() {
+  if (!sheet || cur === null) return;
+  const list = inList();
+  const n = list.find(i => i > cur) ?? list.find(i => i !== cur) ?? (list.includes(cur) ? cur : null);
+  if (n === cur) return;
+  history.push(cur); cur = n; active = "A"; render(); window.scrollTo(0, 0);
+}
+function prev() {
+  if (!sheet || !history.length) return;
+  cur = history.pop(); active = "A"; render(); window.scrollTo(0, 0);
+}
+
+// ---------- events ----------
+$("openBtn").onclick = openWithPicker;
+$("fileInput").onchange = e => { if (e.target.files[0]) loadFile(e.target.files[0]); };
+const drop = $("drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+$("prevBtn").onclick = prev;
+$("nextBtn").onclick = next;
+$("downloadBtn").onclick = download;
+$("showAll").onchange = () => { if (cur === null) { cur = inList()[0] ?? null; history = []; } render(); };
+$("notes").oninput = e => { sheet.rows[cur][COLUMNS.indexOf("notes")] = e.target.value; markDirty(); };
+
+document.addEventListener("keydown", e => {
+  if (!sheet || $("scoreScreen").classList.contains("hidden")) return;
+  if (e.target.tagName === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toUpperCase();
+  if (["0", "1", "2"].includes(e.key)) { setScore(active, e.key); e.preventDefault(); }
+  else if (KEYS.includes(k)) { active = k; renderCrits(sheet.rows[cur]); }
+  else if (e.key === "Enter" || e.key === "ArrowRight") { next(); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { prev(); e.preventDefault(); }
+  else if (k === "N") { $("notes").focus(); e.preventDefault(); }
+});
+window.addEventListener("beforeunload", e => { if (sheet && (dirty || saving)) { e.preventDefault(); e.returnValue = ""; } });
+</script>
+</body>
+</html>
