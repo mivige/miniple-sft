@@ -277,6 +277,18 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
     `<<…>>` (su 6,261), 124 di placeholder (su 8,206), 2 di "My answer is
     yes/no" (su 69); "repeat the request" ha al massimo 13 casi in tutto il
     train. B toglie il 7.0% delle conversazioni ma solo l'1.5% dei token con loss.
+- **2026-12-08** — Valutazione cieca del set preregistrato fatta (`sheet_P1.csv`,
+  300 risposte, voti A/B/C/D secondo `sft/eval_sets/RUBRIC.md`), con
+  `sft/blind_scorer.html` in Firefox (salvataggio con "Download CSV").
+  Senza aprire `key.json` né gli output del prompt set e senza discutere le
+  risposte con P2/P3. Controllo del file finale (solo celle dei voti, senza
+  leggere risposte o voti): 300 righe, 0 celle vuote, 0 valori non validi.
+  Copia tenuta in `runs/eval/blind/sheet_P1.csv` (fuori da git). Foglio mandato
+  a P3 su WhatsApp, su sua richiesta.
+  - *Prossimi passi:* P3 lancia `sft/score_blind.py` sui tre fogli; se escono
+    disaccordi di 2 punti (`to_discuss.csv`) si discutono solo per id. Poi si
+    scelgono i failure case con P3 e si completa la sezione 7 di
+    `docs/REPORT_P1_data.md`.
 
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 
