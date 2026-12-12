@@ -648,6 +648,29 @@ Reading:
 - B's IFEval drop does not show here. This is a hypothesis (IFEval-specific formats), not a result: one seed,
   60 prompts.
 
+### Failure cases selected with P1 (2026-12-12)
+
+P3 proposed 7 cases from the R and S rules, each with a data question. P1 answered with counts from
+`python -m sft.instruction_patterns data/sft_decontam/train.jsonl`. These are regex counts, so lower bounds.
+
+Final list (report section 5):
+
+| # | Case | Cause |
+|---|---|---|
+| 1 | Base copies and continues (IFEval 227) | Template |
+| 2 | B drops `<<title>>` (IFEval 337) | 20 title requests left in B's train, against 6,261 in the full train |
+| 3 | `repeat_prompt` (IFEval 288) | ≤ 13 train conversations ask for it, in every arm |
+| 4 | Refusal template on `multi-06` | 276 replies open with "I'm sorry … but as an AI", all `smol-summarize-5k` with a narrow system persona; only 19 conversations challenge the assistant ("are you sure") |
+| 5 | Loops to the limit (`nonsense-08`, `fmt-03`, IFEval 321) | Decoding, greedy with no repetition penalty |
+
+Shorter notes:
+- `[Your Name]` (IFEval 1069): 946 replies in the data contain it; that this causes the loop is not shown;
+- false premises (`nonsense-01`/`06`): no evidence in the data, but regexes cannot rule it out;
+- `task-01` / `brief-08` as a single-seed caution.
+
+The pilot examples of the earlier draft (IFEval 1561, 1531, 1379) and IFEval 1180 were dropped: they have no data
+link, and the pilots are not final checkpoints.
+
 ## Open points
 
 - Blind scoring of the preregistered set. All outputs exist:
@@ -667,8 +690,7 @@ Reading:
   Before publishing:
   - check the notes;
   - check that scorers appear only as P1/P2/P3.
-- Failure cases of the final checkpoints, to be selected with P1. Candidates: report section 5,
-  `runs/eval/failure_candidates.md`, and now also preregistered-set replies.
+- Done: failure cases selected with P1 (2026-12-12, report section 5).
 - Done: train/dev curves with P2 (2026-12-02, report 3.6).
 - Done: the IFEval subset and the preregistered set were sent to P1 and P2 before the final runs; P1/P2 built `data/sft_decontam`.
 - `tests/test_evaluate_loss.py` fails on Windows only at cleanup (`WinError 32`: the temporary `val.bin` is still memory-mapped when `TemporaryDirectory` deletes it); its assertions pass. Pre-existing, unrelated to the P3 changes.

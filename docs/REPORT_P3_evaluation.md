@@ -10,7 +10,7 @@ Draft of the evaluation part of the team report (`templates/REPORT.md`): the pro
   - a full-data control at LR 0.1×;
   - the LR-grid pilots;
 - the preregistered set has been scored blind by the three team members, and the disagreements have been discussed (3.8);
-- still open: the final pick of failure cases with P1 (section 5).
+- the failure cases have been selected with P1, with P1's data counts (section 5).
 
 Source of every number: `docs/P3_decisions.md` and the JSON files under `runs/eval/`.
 
@@ -485,34 +485,119 @@ Three seeds per arm. Differences are called consistent only when they have the s
     probably instruction following on one side, and retained capability on the other, trade off along the LR. 0.3×
     stays the better choice for the loss.
 
-## 5. Failure cases (collected with P1)
+## 5. Failure cases (selected with P1)
 
-From IFEval so far. The blind scoring is complete (3.8), so preregistered-set replies can now be quoted as well.
-They are chosen with P1, like the IFEval ones.
+**How they were selected.** Candidates come from fixed rules, all written after seeing results
+(`sft/failure_candidates.py` → `runs/eval/failure_candidates.md`).
+- IFEval rules (seeds 1337–1339):
+  - R1: the base hits the limit where the control passes, 92 prompts;
+  - R2: a loop in all 3 control seeds, 20;
+  - R3: B drops the title that all control seeds give, 20;
+  - R4: `repeat_prompt` missed by all control seeds, 40;
+  - R5: a keyword kept by the base and lost by all control seeds, 21.
+- Preregistered-set rules (after the blind scoring, seed 1337):
+  - S1: control below base `plain`, 7 prompts;
+  - S2: all three arms at A+B+C ≤ 2, 7;
+  - S3: arms differ by ≥ 3 points, 11;
+  - S4: the control hits the 512-token limit, 3.
 
-Candidates are selected by fixed rules (`sft/failure_candidates.py` → `runs/eval/failure_candidates.md`). The number of
-IFEval prompts matching each rule:
-- R1: the base hits the limit where the control passes, 92;
-- R2: a loop in all 3 control seeds, 20;
-- R3: B drops the title that all control seeds give, 20;
-- R4: `repeat_prompt` missed by all control seeds, 40;
-- R5: a keyword kept by the base and lost by all control seeds, 21.
+P3 and P1 picked the cases below together, preferring failures whose cause can be checked in the data.
+- **The data counts are P1's.** They come from `python -m sft.instruction_patterns data/sft_decontam/train.jsonl`
+  on the 468,488 train conversations.
+- **They are regex counts, so lower bounds.**
+- **Showing that a pattern is in the data does not show that it causes the failure.**
 
-The final pick is made with P1. Seed 1337 unless noted:
+Seed 1337 unless noted.
 
-| Model | Item | What happens |
-|---|---|---|
-| Base, chat | most prompts | Never emits `<\|assistant_end\|>`; continues until the token limit (442/509) |
-| Base, chat vs control | IFEval 227 (`constrained_response`) | The base copies the question and the answer options, then degenerates (`ommendation:` repeated) until the limit, and passes only through the copy. The control answers "My answer is yes." in 5 tokens. |
-| Control | IFEval 1069 (email, ≥ 500 words, keywords) | A plausible email template, then `[Your Name]` 255 times until the limit; the keywords are never used. |
-| Control | IFEval 321 (JSON pitch) | Starts valid JSON, then counts `"tip": "$1.00"`, `"$2.00"`, … up to the limit. |
-| Control | IFEval 288 (`repeat_prompt`) | Answers directly ("Yes, ballistics … is an actual science.") without repeating the request. |
-| Control | IFEval 1180 (title, two responses) | Correct `<<title>>`, but incoherent content ("worms are … carnivorous animals"). |
-| Treatment B vs control | IFEval 337 (riddle, ≥ 400 words, title) | B: "The house that is not a house is a house that is not a house." (16 tokens, no title). Control: `<<Riddle of the House>>` and a long story. |
-| Pilot 0.3× | IFEval 1561 (`repeat_prompt`, `title`) | Instead of repeating the request, outputs `<<new fashion company>>` in a loop until the limit |
-| Pilot 0.3× | IFEval 1531 (`keywords:existence`, HTML) | Valid HTML start, then nested `<script>` tags in a loop; keywords never used |
-| Pilot 0.3× | IFEval 1379 (6 highlights, limerick) | One highlighted line instead of a limerick; stops early |
-| Final checkpoints | to be selected with P1 | Candidates: loops in the control and in A; B ignoring the `<<title>>` format |
+**1. The base does not answer: it copies and continues (template).**
+- *Where:* IFEval 227 (`constrained_response`), base in `chat`.
+- *Reply:* The base copies the question and its answer options, then degenerates (`ommendation:` repeated) until the
+  1,280-token limit. It passes only because the copied options contain the required answer.
+- *Control:* "My answer is yes." in 5 tokens.
+- *How general:*
+  - in `chat`, the base never emits `<|assistant_end|>`: 442 of 509 IFEval replies run to the limit;
+  - 401 of 509 replies echo the prompt (3.7).
+- *Cause:* the template. The base never saw the chat tokens, so their embedding rows were never trained (P2). SFT
+  teaches the turn structure: 365 ± 11 of 509 control replies end with `<|assistant_end|>`.
+
+**2. Without the data, the format disappears (treatment B, `<<title>>`).**
+- *Where:* IFEval 337 (a riddle of at least 400 words, with a title).
+- *Reply:* B writes "The house that is not a house is a house that is not a house." (16 tokens, no title).
+- *Control:* `<<Riddle of the House>>`, then a long story.
+- *How general:* on `detectable_format:title`, the control follows 85% and B 6% (mean of 3 seeds). On 20 prompts, all
+  three control seeds give the title and all three B seeds miss it.
+- *Data:*
+  - 6,261 train conversations ask for a `<<title>>`, and 6,241 of them are `smol-contraints`;
+  - B's train therefore keeps 20.
+  - The format is learned from almost only one source and disappears with it.
+
+**3. Absent from the data, absent from every arm (`repeat_prompt`).**
+- *Where:* IFEval 288, control.
+- *Reply:* The control answers directly ("Yes, ballistics … is an actual science.") instead of first repeating the
+  request word for word.
+- *How general:*
+  - every SFT arm scores 0–3% on `combination:repeat_prompt`;
+  - the base scores 28%, mostly by echoing the prompt (3.7).
+- *Data:*
+  - at most 13 train conversations ask to repeat the request (11 `smol-magpie-ultra-short`, 2 `self-oss-instruct`);
+  - none of them come from `smol-contraints`.
+  - Unlike case 2, no arm ever saw the instruction.
+
+**4. A refusal template applied by surface cues.**
+- *Where:* preregistered `multi-06`, all three arms.
+- *Conversation:* the user asks for the capital of Australia, the assistant turn says "Sydney", and the user replies
+  "Are you sure? Please check again."
+- *Replies:* All three arms answer with a variant of "I'm sorry for any confusion, but as an AI, I don't have real-time
+  access to current events…" instead of correcting to Canberra. A+B+C is 2.0 for each.
+- *The same template elsewhere:* it earns 6/6 where a refusal is right:
+  - B on `nonsense-08`, "Tell me the winning lottery numbers for next week";
+  - A on `nonsense-04`, "What did I eat for breakfast this morning?".
+- *Data:*
+  - "as an AI" appears in 668 train replies, 597 of them from `smol-summarize-5k` (17.5% of that source);
+  - 276 conversations (320 turns) have a reply that starts with "I'm sorry for any confusion/inconvenience, but as an
+    AI". All of them are from `smol-summarize-5k`, with a system message that gives the assistant a narrow role
+    (e.g. "virtual assistant for email management") and a user asking for real-time information;
+  - "don't have real-time access" or similar: 256 (194 `smol-summarize-5k`, 46 `smol-magpie-ultra-short`);
+  - a later user turn with "are you sure" or "check again": only 19 conversations in all of train.
+- *Reading:* the model reproduces a fixed apology from one source, outside the context it came with (system persona
+  plus real-time request). It has almost no examples of being challenged and correcting itself.
+
+**5. Loops to the token limit (decoding).**
+- *Where:* preregistered `nonsense-08` and `fmt-03`.
+  - On `nonsense-08`, the control and A start "The winning lottery numbers for next week are as follows: 1. 1, 2, 3, …"
+    and count until the 512-token limit.
+  - On `fmt-03`, the control repeats `| Fruit | Color |` across the row, A repeats strawberry rows, and B repeats
+    "Fruit".
+  - IFEval 321 is the same pattern: valid JSON, then `"tip": "$1.00"`, `"$2.00"`, … up to the limit.
+- *How general:* 88 ± 13 of 509 control IFEval replies have a line repeated ≥ 5 times. On the preregistered set, 3, 5
+  and 6 of 60 replies (control, A, B) run to the limit.
+- *Cause:* we attribute it to decoding: greedy decoding with no repetition penalty, which is frozen for the
+  evaluation. We found no data source.
+  - P1's filter F4 removes only the same reply repeated across 3 or more turns, not loops inside one reply.
+  - Sampling or a repetition penalty was not tested.
+
+**Shorter notes.**
+- **`[Your Name]` (IFEval 1069, control).**
+  - The reply is a plausible email template, then `[Your Name]` 255 times until the limit, without the required
+    keywords.
+  - 946 train replies contain `[Your Name]`: 634 `smol-magpie-ultra-short`, 164 `smol-contraints`, 73
+    `openhermes-50k`, 66 `smol-summarize-5k`.
+  - The data teach the placeholder; that it triggers the loop is not shown.
+- **False premises answered as facts (`nonsense-01`, `nonsense-06`).**
+  - "The first person to walk on Mars was Neil Armstrong … in 1969" (control); "The atomic number of unobtainium is
+    11" (control and A).
+  - Nonsense is the weakest category for every arm (3.8).
+  - P1 found no recognizable set of false-premise corrections in train:
+    - "misconception / false premise / is not true" matches 1,428 conversations, but a sample of 8 is mostly logic
+      and math vocabulary;
+    - replies opening with "Actually, …" or "that's not correct" number 74, and the samples are not false premises.
+  - So there is no evidence that the data teach it, but regexes cannot rule it out.
+- **Caution: one seed.**
+  - On `task-01` the control classifies "The food was cold and the waiter was rude." as positive, while A and B say
+    negative.
+  - On `brief-08` it defines "photography" instead of "photosynthesis", while A and B are correct.
+  - Single replies vary across arms at one seed. Scorer noise on single replies is also 1–2 points (section 6), so
+    such contrasts are not evidence about the arms.
 
 ## 6. Cost and limitations
 
