@@ -5,7 +5,6 @@ Track E asks whether supervised fine-tuning (SFT) can make the supplied MiniPLE 
 reliably~\cite{miniple}. The base is a 146,496,016-parameter decoder pretrained on 50B tokens of
 Ultra-FineWeb~\cite{wang2025ultrafineweb}. It has never seen a conversation: its tokenizer has chat tokens, but
 their embeddings were never trained.
-\TODO{one or two sentences: why we chose Track E over the other tracks.}
 
 We built the whole pipeline (chat template and data, trainer, evaluator) and asked three questions:
 \begin{enumerate*}[label=(\roman*)]
