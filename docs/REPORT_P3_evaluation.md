@@ -389,6 +389,14 @@ How the replies stop:
 
 The standard error per category is 0.3–0.6 for the SFT models.
 
+**Figures** (`python -m sft.plot_blind`, same style as P2's training curves):
+- `docs/figures/sft/prereg_overview.png`: A+B+C, the three criteria, clean endings, and IFEval of the same
+  checkpoints next to the score of the copied prompt.
+- `docs/figures/sft/prereg_by_category.png`: A+B+C per category.
+- `docs/figures/sft/prereg_per_prompt.png`: every prompt, base (plain) against the control.
+
+![Preregistered set overview](figures/sft/prereg_overview.png)
+
 **Paired comparisons** (exploratory, not preregistered): sign-flip permutation test on the per-prompt A+B+C,
 100,000 permutations. Here "better" means prompts where the first model scores higher / where the second does.
 
@@ -566,7 +574,8 @@ The final pick is made with P1. Seed 1337 unless noted:
 | Blind sheet and key | `runs/eval/blind/{sheet.csv,key.json}` (seed 20261207); `sheet_P{1,2,3}.csv` are identical copies | `7f1a56f2…e4e3` / `0647d97f…21b6` |
 | Filled sheets | `runs/eval/blind/filled/sheet_P{1,2,3}.csv` | `eabc202b…`, `e32fb0c2…`, `3f0ef9df…` |
 | Agreed scores of the 2-point disagreements | `runs/eval/blind/resolved.csv` (86 rows) | — |
-| Blind scores | `runs/eval/blind/scores.json` | — |
+| Blind scores | `runs/eval/blind/scores.json` (includes the per-prompt A+B+C) | — |
+| Figures of the human scores | `docs/figures/sft/prereg_{overview,by_category,per_prompt}.png` (`sft/plot_blind.py`) | — |
 | IFEval echo analysis | `runs/eval/ifeval_echo.json` | — |
 | Failure-case candidates | `runs/eval/failure_candidates.md` | — |
 

@@ -258,6 +258,7 @@ def main(argv=None) -> int:
         "set_sha256": key.get("set_sha256"), "sources": key.get("sources"),
         "scorers": sheet_info, "resolved_scores": len(resolved),
         "agreement": agreement(sheets), "per_label": per_label, "comparisons": comparisons,
+        "per_prompt_ABC": {lab: dict(sorted(v.items())) for lab, v in per_prompt.items()},
     }
     args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"{'label':<14}{'A+B+C':>14}{'A=2':>8}{'D=1':>8}")

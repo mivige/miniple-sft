@@ -618,6 +618,12 @@ On nonsense prompts the mean A is 0.14 (control), 0.22 (A) and 0.19 (B), while C
 
 Per category, criteria means and agreement: report 3.8; full numbers in `scores.json`.
 
+Figures: `sft/plot_blind.py` → `docs/figures/sft/prereg_{overview,by_category,per_prompt}.png`.
+- They are in the style of P2's `plot_curves.py`: matplotlib, the same arm colours, bases in grey.
+- They read `scores.json`, to which `score_blind.py` now adds `per_prompt_ABC`.
+- The SFT checkpoints are at seed 1337.
+- IFEval is shown next to the human score, together with the 26.5% scored by copying the prompt.
+
 Reading:
 - The human scores separate SFT from the base clearly. IFEval does not, because of the echo (3.7).
 - They do not separate the arms.
