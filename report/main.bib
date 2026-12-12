@@ -1,0 +1,210 @@
+% Abbreviations from the course template.
+@String(ICLR = {ICLR})
+@String(NIPS = {NeurIPS})
+@String(AAAI = {AAAI})
+
+% References of the Track E report. Code and data entries give the exact revision used;
+% check titles, authors and venues against the arXiv or proceedings page before submission.
+
+% ---------- assignment, code and data ----------
+@misc{miniple,
+  title        = {{MiniPLE}: Small Language Models, Measurable Improvements},
+  howpublished = {\url{https://github.com/spindro/miniple-challenge}, source release v1.0.2, 50B-token checkpoint from release v1.0},
+  year         = {2026}
+}
+
+@misc{nanochat,
+  author       = {Andrej Karpathy},
+  title        = {nanochat},
+  howpublished = {\url{https://github.com/karpathy/nanochat}, commit 92d63d4},
+  year         = {2025}
+}
+
+@misc{smolsmoltalk,
+  author       = {{Hugging Face TB}},
+  title        = {smol-smoltalk},
+  howpublished = {\url{https://huggingface.co/datasets/HuggingFaceTB/smol-smoltalk}, revision f73fe85},
+  year         = {2024}
+}
+
+@article{allal2025smollm2,
+  author  = {Loubna Ben Allal and others},
+  title   = {{SmolLM2}: When Smol Goes Big -- Data-Centric Training of a Small Language Model},
+  journal = {arXiv preprint arXiv:2502.02737},
+  year    = {2025}
+}
+
+@article{wang2025ultrafineweb,
+  author  = {Yudong Wang and others},
+  title   = {{Ultra-FineWeb}: Efficient Data Filtering and Verification for High-Quality {LLM} Training Data},
+  journal = {arXiv preprint arXiv:2505.05427},
+  year    = {2025}
+}
+
+% ---------- optimization and training ----------
+@misc{jordan2024muon,
+  author       = {Keller Jordan and Yuchen Jin and Vlado Boza and Jiacheng You and Franz Cesista and Laker Newhouse and Jeremy Bernstein},
+  title        = {Muon: An Optimizer for Hidden Layers in Neural Networks},
+  howpublished = {\url{https://kellerjordan.github.io/posts/muon/}},
+  year         = {2024}
+}
+
+@inproceedings{loshchilov2019adamw,
+  author    = {Ilya Loshchilov and Frank Hutter},
+  title     = {Decoupled Weight Decay Regularization},
+  booktitle = ICLR,
+  year      = {2019}
+}
+
+@article{hu2024minicpm,
+  author  = {Shengding Hu and others},
+  title   = {{MiniCPM}: Unveiling the Potential of Small Language Models with Scalable Training Strategies},
+  journal = {arXiv preprint arXiv:2404.06395},
+  year    = {2024}
+}
+
+@inproceedings{hagele2024scaling,
+  author    = {Alexander H{\"a}gele and Elie Bakouch and Atli Kosson and Loubna Ben Allal and Leandro {Von Werra} and Martin Jaggi},
+  title     = {Scaling Laws and Compute-Optimal Training Beyond Fixed Training Durations},
+  booktitle = NIPS,
+  year      = {2024}
+}
+
+@inproceedings{micikevicius2018mixed,
+  author    = {Paulius Micikevicius and Sharan Narang and Jonah Alben and Gregory Diamos and Erich Elsen and David Garcia and Boris Ginsburg and Michael Houston and Oleksii Kuchaiev and Ganesh Venkatesh and Hao Wu},
+  title     = {Mixed Precision Training},
+  booktitle = ICLR,
+  year      = {2018}
+}
+
+% ---------- instruction tuning ----------
+@inproceedings{shi2024instruction,
+  author    = {Zhengyan Shi and Adam X. Yang and Bin Wu and Laurence Aitchison and Emine Yilmaz and Aldo Lipani},
+  title     = {Instruction Tuning With Loss Over Instructions},
+  booktitle = NIPS,
+  year      = {2024}
+}
+
+@inproceedings{huertaenochian2024prompt,
+  author    = {Mathew Huerta-Enochian and Seung Yong Ko},
+  title     = {Instruction Fine-Tuning: Does Prompt Loss Matter?},
+  booktitle = {Proc. EMNLP},
+  pages     = {22771--22795},
+  year      = {2024}
+}
+
+@inproceedings{zhou2023lima,
+  author    = {Chunting Zhou and others},
+  title     = {{LIMA}: Less Is More for Alignment},
+  booktitle = NIPS,
+  year      = {2023}
+}
+
+% ---------- forgetting ----------
+@article{luo2023forgetting,
+  author  = {Yun Luo and Zhen Yang and Fandong Meng and Yafu Li and Jie Zhou and Yue Zhang},
+  title   = {An Empirical Study of Catastrophic Forgetting in Large Language Models During Continual Fine-tuning},
+  journal = {arXiv preprint arXiv:2308.08747},
+  year    = {2023}
+}
+
+@article{biderman2024lora,
+  author  = {Dan Biderman and others},
+  title   = {{LoRA} Learns Less and Forgets Less},
+  journal = {Transactions on Machine Learning Research},
+  year    = {2024}
+}
+
+@article{ibrahim2024continual,
+  author  = {Adam Ibrahim and Benjamin Th{\'e}rien and Kshitij Gupta and Mats L. Richter and Quentin Anthony and Timoth{\'e}e Lesort and Eugene Belilovsky and Irina Rish},
+  title   = {Simple and Scalable Strategies to Continually Pre-train Large Language Models},
+  journal = {Transactions on Machine Learning Research},
+  year    = {2024}
+}
+
+% ---------- data processing ----------
+@inproceedings{broder1997resemblance,
+  author    = {Andrei Z. Broder},
+  title     = {On the Resemblance and Containment of Documents},
+  booktitle = {Proc. Compression and Complexity of Sequences},
+  pages     = {21--29},
+  year      = {1997}
+}
+
+@inproceedings{lee2022dedup,
+  author    = {Katherine Lee and Daphne Ippolito and Andrew Nystrom and Chiyuan Zhang and Douglas Eck and Chris Callison-Burch and Nicholas Carlini},
+  title     = {Deduplicating Training Data Makes Language Models Better},
+  booktitle = {Proc. ACL},
+  year      = {2022}
+}
+
+@inproceedings{brown2020gpt3,
+  author    = {Tom B. Brown and others},
+  title     = {Language Models are Few-Shot Learners},
+  booktitle = NIPS,
+  year      = {2020}
+}
+
+% ---------- evaluation ----------
+@article{zhou2023ifeval,
+  author  = {Jeffrey Zhou and Tianjian Lu and Swaroop Mishra and Siddhartha Brahma and Sujoy Basu and Yi Luan and Denny Zhou and Le Hou},
+  title   = {Instruction-Following Evaluation for Large Language Models},
+  journal = {arXiv preprint arXiv:2311.07911},
+  year    = {2023}
+}
+
+@article{biderman2024lessons,
+  author  = {Stella Biderman and others},
+  title   = {Lessons from the Trenches on Reproducible Evaluation of Language Models},
+  journal = {arXiv preprint arXiv:2405.14782},
+  year    = {2024}
+}
+
+@inproceedings{zellers2019hellaswag,
+  author    = {Rowan Zellers and Ari Holtzman and Yonatan Bisk and Ali Farhadi and Yejin Choi},
+  title     = {{HellaSwag}: Can a Machine Really Finish Your Sentence?},
+  booktitle = {Proc. ACL},
+  year      = {2019}
+}
+
+@inproceedings{bisk2020piqa,
+  author    = {Yonatan Bisk and Rowan Zellers and Ronan {Le Bras} and Jianfeng Gao and Yejin Choi},
+  title     = {{PIQA}: Reasoning about Physical Commonsense in Natural Language},
+  booktitle = AAAI,
+  year      = {2020}
+}
+
+@article{clark2018arc,
+  author  = {Peter Clark and Isaac Cowhey and Oren Etzioni and Tushar Khot and Ashish Sabharwal and Carissa Schoenick and Oyvind Tafjord},
+  title   = {Think You Have Solved Question Answering? Try {ARC}, the {AI2} Reasoning Challenge},
+  journal = {arXiv preprint arXiv:1803.05457},
+  year    = {2018}
+}
+
+@inproceedings{holtzman2020degeneration,
+  author    = {Ari Holtzman and Jan Buys and Li Du and Maxwell Forbes and Yejin Choi},
+  title     = {The Curious Case of Neural Text Degeneration},
+  booktitle = ICLR,
+  year      = {2020}
+}
+
+% ---------- statistics ----------
+@article{mcnemar1947,
+  author  = {Quinn McNemar},
+  title   = {Note on the Sampling Error of the Difference Between Correlated Proportions or Percentages},
+  journal = {Psychometrika},
+  volume  = {12},
+  number  = {2},
+  pages   = {153--157},
+  year    = {1947}
+}
+
+@article{cohen1968kappa,
+  author  = {Jacob Cohen},
+  title   = {Weighted Kappa: Nominal Scale Agreement Provision for Scaled Disagreement or Partial Credit},
+  journal = {Psychological Bulletin},
+  volume  = {70},
+  number  = {4},
+  pages   = {213--220},
+  year    = {1968}
+}

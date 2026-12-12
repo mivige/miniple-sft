@@ -1,0 +1,45 @@
+% Template modified from CVPR 2026 Paper Template; see https://github.com/cvpr-org/author-kit
+% Build (from this folder): pdflatex main && bibtex main && pdflatex main && pdflatex main
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage{cvpr}
+
+% Import additional packages in the preamble file, before hyperref
+\input{preamble}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\title{\vspace*{-1.5cm}}
+
+%%%%%%%%% AUTHORS
+\author{\TODO{Name P1}\\
+\TODO{Institution}\\
+{\tt\small \TODO{email}}
+\and
+\TODO{Name P2}\\
+\TODO{Institution}\\
+{\tt\small \TODO{email}}
+\and
+\TODO{Name P3}\\
+\TODO{Institution}\\
+{\tt\small \TODO{email}}
+}
+
+\begin{document}
+\maketitle
+\input{sec/0_abstract}
+\input{sec/1_intro}
+\input{sec/2_approaches}
+\input{sec/3_results}
+{
+    \small
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+
+% Appendix: after the references, outside the 2-page limit (check that the course allows it).
+\input{sec/4_appendix}
+
+\end{document}

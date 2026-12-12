@@ -1,0 +1,15 @@
+\begin{abstract}
+\textbf{Track E: instruction-tuning the 50B-token MiniPLE base model.}
+We fine-tune all 146.5M parameters of the supplied base checkpoint on 468k filtered, deduplicated and
+decontaminated conversations from smol-smoltalk, with a response-only loss. We compare this control with two
+ablations, three training seeds each: loss on all tokens, and training without \smolc, the subset whose
+instructions mimic IFEval.
+SFT turns the base model into a usable assistant. Held-out assistant-token loss falls from 1.885 to 1.114, the
+blind human score on a preregistered 60-prompt set rises from 0.94 to 3.54 out of 6, and 93\% of replies end
+cleanly (base: 36\%).
+IFEval does not show this gain: returning the prompt itself as the reply scores higher than every model we
+evaluated. Removing \smolc halves IFEval but leaves the human score unchanged, and the loss mask makes no
+measurable difference to instruction following.
+SFT costs 4.3 points of benchmark retention, and the cost grows with the learning rate.
+Training used 89.8 GPU-hours.
+\end{abstract}

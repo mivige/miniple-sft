@@ -1,0 +1,27 @@
+%% Course template preamble (fds_project_report_template), with the optional tweaks we enabled.
+
+%% Inline annotations
+\newcommand{\red}[1]{{\color{red}#1}}
+\newcommand{\todo}[1]{{\color{red}#1}}
+\newcommand{\TODO}[1]{\textbf{\color{red}[TODO: #1]}}
+%% disable for submission by uncommenting these lines
+% \renewcommand{\TODO}[1]{}
+% \renewcommand{\todo}[1]{#1}
+
+%% enabled: tighter text layout (template option)
+\usepackage{microtype}
+
+%% enabled: compact paragraph headings (template option)
+\renewcommand{\paragraph}[1]{\vspace{.4em}\noindent\textbf{#1.}}
+
+%% enabled: less space between figure and caption (template option)
+\setlength{\abovecaptionskip}{.4em}
+
+\usepackage[T1]{fontenc}   % so < > | print correctly inside \texttt
+\usepackage{xspace}
+\graphicspath{{figures/}}
+
+%% project shorthands
+\newcommand{\smolc}{\texttt{smol-contraints}\xspace}  % spelled as in the dataset
+\newcommand{\tok}[1]{\texttt{<|#1|>}}
+\newcommand{\pmsd}[2]{#1{\scriptsize$\pm$#2}}
