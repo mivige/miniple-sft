@@ -22,6 +22,15 @@ PATTERNS = {   # name: (where, regex)
     "repeat the request asked (combination:repeat_prompt)":
         ("user", re.compile(r"repeat (the|this) (request|question|prompt)|first repeat", re.I)),
     "[Your Name] in the reply": ("assistant", re.compile(r"\[Your Name\]", re.I)),
+    # Failure cases of the preregistered set (multi-06, nonsense-*), asked by P3 on 2026-12-12.
+    "'as an AI' in the reply": ("assistant", re.compile(r"\bas an ai\b", re.I)),
+    "no real-time access in the reply": ("assistant", re.compile(
+        r"(don't|do not) have (real-time|real time|access to real-time)|real-time access"
+        r"|access to (current|real-time) (events|information|data)", re.I)),
+    "reply opens with 'I'm sorry for any confusion/inconvenience, but as an AI'": ("assistant_turn", re.compile(
+        r"^I'?m sorry for (any|the) (confusion|inconvenience|misunderstanding),? but as an AI", re.I)),
+    "'are you sure' / 'check again' in a later user turn": ("followup", re.compile(
+        r"\bare you sure\b|please (double[- ]?)?check again", re.I)),
 }
 
 
@@ -36,10 +45,19 @@ def main() -> None:
             row = json.loads(line)
             source = row["id"].split(":")[0]
             total[source] += 1
-            text = {"user": "\n".join(m["content"] for m in row["messages"] if m["role"] in ("user", "system")),
-                    "assistant": "\n".join(m["content"] for m in row["messages"] if m["role"] == "assistant")}
+            msgs = row["messages"]
+            users = [m["content"] for m in msgs if m["role"] == "user"]
+            replies = [m["content"] for m in msgs if m["role"] == "assistant"]
+            text = {"user": "\n".join(m["content"] for m in msgs if m["role"] in ("user", "system")),
+                    "assistant": "\n".join(replies)}
             for name, (where, pattern) in PATTERNS.items():
-                if pattern.search(text[where]):
+                if where == "assistant_turn":            # anchored at the start of one reply
+                    found = any(pattern.search(r) for r in replies)
+                elif where == "followup":                # user turns after the first one
+                    found = any(pattern.search(u) for u in users[1:])
+                else:
+                    found = bool(pattern.search(text[where]))
+                if found:
                     hits[name][source] += 1
     print(f"{args.jsonl}: {sum(total.values())} conversations")
     for name in PATTERNS:

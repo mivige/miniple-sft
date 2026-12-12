@@ -289,6 +289,17 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
     disaccordi di 2 punti (`to_discuss.csv`) si discutono solo per id. Poi si
     scelgono i failure case con P3 e si completa la sezione 7 di
     `docs/REPORT_P1_data.md`.
+- **2026-12-12** — Domande di P3 sui dati per i failure case (shortlist di 7 casi).
+  Nuovi pattern in `sft/instruction_patterns.py`, conteggi su `data/sft_decontam/train.jsonl`:
+  - "as an AI" in 668 conversazioni, 597 da `smol-summarize-5k` (17.5% della sorgente);
+    risposte che **iniziano** con "I'm sorry for any confusion/inconvenience, but as an AI":
+    276 conversazioni (320 turni), **tutte** `smol-summarize-5k`, tutte con system
+    message (persona tipo "virtual assistant for email management"); "no real-time
+    access" 256 (194 summarize-5k). Spiega il template di multi-06.
+  - "Are you sure / check again" in un turno user successivo: solo 19 conversazioni.
+  - Correzioni di premesse false: nessun insieme riconoscibile con regex; le 1,428
+    occorrenze di "misconception / not true" sono quasi tutte lessico di logica e
+    matematica (campione di 8 letto a mano). Risposta approssimativa, non un conteggio.
 
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 
