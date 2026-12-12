@@ -4,7 +4,8 @@
 \begin{table}[h!]
   \caption{Main results. A: all-token loss; B: without \smolc. SFT: mean $\pm$ SD over 3 seeds. Human score A+B+C and
   clean endings (preregistered set): seed 1337, $\pm$ SE over 60 prompts. Retention: mean of HellaSwag, PIQA,
-  ARC-E, ARC-C. Base: plain prompt / chat template where they differ.}
+  ARC-E, ARC-C. Base: plain prompt / chat template where they differ. Bold: best in row. Among SFT arms only test loss,
+  B's IFEval and A's frozen CE differ beyond noise; the base's IFEval lead is not significant.}
   \label{tab:main}
   \centering
   \footnotesize
@@ -14,12 +15,12 @@
     & Base & Control & A & B \\
     \midrule
     Test loss $\downarrow$        & 1.885 & \pmsd{\textbf{1.1139}}{.0004} & \pmsd{1.1164}{.0004} & \pmsd{1.1206}{.0005} \\
-    IFEval prompt (\%)            & 22.4 / 22.0 & \pmsd{19.4}{0.8} & \pmsd{19.2}{2.0} & \pmsd{9.7}{0.2} \\
-    IFEval instr.\ (\%)           & 34.5 / 34.7 & \pmsd{31.5}{0.6} & \pmsd{32.1}{2.7} & \pmsd{19.4}{1.2} \\
-    Human (0--6)                  &0.94 / 0.14 & \pmsd{3.54}{0.22} & \pmsd{3.58}{0.22} & \pmsd{3.56}{0.25} \\
-    Clean ending (\%)             & 36 / 2 & 93 & 89 & 87 \\
-    Retention (\%)                & 48.4 & \pmsd{44.0}{0.1} & \pmsd{43.8}{0.1} & \pmsd{43.9}{0.2} \\
-    Frozen CE $\downarrow$        & 2.800 & \pmsd{3.453}{.001} & \pmsd{3.333}{.004} & \pmsd{3.450}{.004} \\
+    IFEval prompt (\%)            & \textbf{22.4} / 22.0 & \pmsd{19.4}{0.8} & \pmsd{19.2}{2.0} & \pmsd{9.7}{0.2} \\
+    IFEval instr.\ (\%)           & 34.5 / \textbf{34.7} & \pmsd{31.5}{0.6} & \pmsd{32.1}{2.7} & \pmsd{19.4}{1.2} \\
+    Human (0--6)                  &0.94 / 0.14 & \pmsd{3.54}{0.22} & \pmsd{\textbf{3.58}}{0.22} & \pmsd{3.56}{0.25} \\
+    Clean ending (\%)             & 36 / 2 & \textbf{93} & 89 & 87 \\
+    Retention (\%)                & \textbf{48.4} & \pmsd{44.0}{0.1} & \pmsd{43.8}{0.1} & \pmsd{43.9}{0.2} \\
+    Frozen CE $\downarrow$        & \textbf{2.800} & \pmsd{3.453}{.001} & \pmsd{3.333}{.004} & \pmsd{3.450}{.004} \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -79,5 +80,5 @@ non-padding input tokens, with no interruptions or replays; evaluation took abou
 pretraining tokens are inherited. Limits: three seeds; human scores on one seed and 60 prompts by the authors
 themselves; learning rate and epochs tuned only for the control; one dataset; GPUs other than the reference RTX
 3090. Next, we would keep 0.3$\times$ and replay pretraining data~\cite{ibrahim2024continual} to reduce forgetting
-without lowering the learning rate. Code, run ledger with all checkpoint hashes, and commands:
+without lowering the learning rate. Code, run ledger and checkpoint hashes:
 \url{https://github.com/mivige/miniple-challenge}.
