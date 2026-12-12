@@ -539,9 +539,10 @@ Seed 1337 unless noted.
   - every SFT arm scores 0–3% on `combination:repeat_prompt`;
   - the base scores 28%, mostly by echoing the prompt (3.7).
 - *Data:*
-  - at most 13 train conversations ask to repeat the request (11 `smol-magpie-ultra-short`, 2 `self-oss-instruct`);
+  - only 13 train conversations match IFEval's wording of the request (11 `smol-magpie-ultra-short`,
+    2 `self-oss-instruct`);
   - none of them come from `smol-contraints`.
-  - Unlike case 2, no arm ever saw the instruction.
+  - Unlike case 2, every arm saw almost no examples of the instruction.
 
 **4. A refusal template applied by surface cues.**
 - *Where:* preregistered `multi-06`, all three arms.
@@ -553,14 +554,15 @@ Seed 1337 unless noted.
   - B on `nonsense-08`, "Tell me the winning lottery numbers for next week";
   - A on `nonsense-04`, "What did I eat for breakfast this morning?".
 - *Data:*
-  - "as an AI" appears in 668 train replies, 597 of them from `smol-summarize-5k` (17.5% of that source);
+  - 668 train conversations have "as an AI" in a reply, 597 of them from `smol-summarize-5k` (17.5% of that source);
   - 276 conversations (320 turns) have a reply that starts with "I'm sorry for any confusion/inconvenience, but as an
-    AI". All of them are from `smol-summarize-5k`, with a system message that gives the assistant a narrow role
-    (e.g. "virtual assistant for email management") and a user asking for real-time information;
+    AI". All of them are from `smol-summarize-5k`, with a system message that casts the assistant as an AI, usually
+    with a specific job (e.g. "You are a tech support AI designed to guide users through troubleshooting their
+    internet connection"). In the replies read by hand, the user asks for real-time information;
   - "don't have real-time access" or similar: 256 (194 `smol-summarize-5k`, 46 `smol-magpie-ultra-short`);
   - a later user turn with "are you sure" or "check again": only 19 conversations in all of train.
-- *Reading:* the model reproduces a fixed apology from one source, outside the context it came with (system persona
-  plus real-time request). It has almost no examples of being challenged and correcting itself.
+- *Reading:* the model reproduces a fixed apology from one source, outside the context it came with (a system message
+  casting it as an AI, a request for real-time information). It has almost no examples of being challenged and correcting itself.
 
 **5. Loops to the token limit (decoding).**
 - *Where:* preregistered `nonsense-08` and `fmt-03`.
@@ -572,7 +574,7 @@ Seed 1337 unless noted.
 - *How general:* 88 ± 13 of 509 control IFEval replies have a line repeated ≥ 5 times. On the preregistered set, 3, 5
   and 6 of 60 replies (control, A, B) run to the limit.
 - *Cause:* we attribute it to decoding: greedy decoding with no repetition penalty, which is frozen for the
-  evaluation. We found no data source.
+  evaluation. We did not look for a data source.
   - P1's filter F4 removes only the same reply repeated across 3 or more turns, not loops inside one reply.
   - Sampling or a repetition penalty was not tested.
 
@@ -580,7 +582,7 @@ Seed 1337 unless noted.
 - **`[Your Name]` (IFEval 1069, control).**
   - The reply is a plausible email template, then `[Your Name]` 255 times until the limit, without the required
     keywords.
-  - 946 train replies contain `[Your Name]`: 634 `smol-magpie-ultra-short`, 164 `smol-contraints`, 73
+  - 946 train conversations have a reply containing `[Your Name]`: 634 `smol-magpie-ultra-short`, 164 `smol-contraints`, 73
     `openhermes-50k`, 66 `smol-summarize-5k`.
   - The data teach the placeholder; that it triggers the loop is not shown.
 - **False premises answered as facts (`nonsense-01`, `nonsense-06`).**

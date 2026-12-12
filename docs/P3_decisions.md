@@ -659,14 +659,16 @@ Final list (report section 5):
 |---|---|---|
 | 1 | Base copies and continues (IFEval 227) | Template |
 | 2 | B drops `<<title>>` (IFEval 337) | 20 title requests left in B's train, against 6,261 in the full train |
-| 3 | `repeat_prompt` (IFEval 288) | ≤ 13 train conversations ask for it, in every arm |
-| 4 | Refusal template on `multi-06` | 276 replies open with "I'm sorry … but as an AI", all `smol-summarize-5k` with a narrow system persona; only 19 conversations challenge the assistant ("are you sure") |
+| 3 | `repeat_prompt` (IFEval 288) | only 13 train conversations match IFEval's wording of the request, in every arm |
+| 4 | Refusal template on `multi-06` | 276 conversations have a reply opening with "I'm sorry … but as an AI", all `smol-summarize-5k`, with a system message casting the assistant as an AI; only 19 conversations challenge the assistant ("are you sure") |
 | 5 | Loops to the limit (`nonsense-08`, `fmt-03`, IFEval 321) | Decoding, greedy with no repetition penalty |
 
 Shorter notes:
-- `[Your Name]` (IFEval 1069): 946 replies in the data contain it; that this causes the loop is not shown;
+- `[Your Name]` (IFEval 1069): 946 train conversations have a reply containing it; that this causes the loop is not shown;
 - false premises (`nonsense-01`/`06`): no evidence in the data, but regexes cannot rule it out;
 - `task-01` / `brief-08` as a single-seed caution.
+
+P1's wording fixes (same day): the counts are conversations, not replies; the system messages cast the assistant as an AI (P1 read all 276), the example "virtual assistant for email management" came from a reply; "at most 13" became "only 13 match IFEval's wording" (regex lower bound); for the loops, "we did not look for a data source". P1's section 7 uses the same wording.
 
 The pilot examples of the earlier draft (IFEval 1561, 1531, 1379) and IFEval 1180 were dropped: they have no data
 link, and the pilots are not final checkpoints.
