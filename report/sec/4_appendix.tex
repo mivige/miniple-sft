@@ -7,14 +7,12 @@
 
 \begin{figure}[h!]
   \centering
-  \includegraphics[height=0.86\textheight,keepaspectratio]{prereg_per_prompt}
-  \caption{Every prompt of the preregistered set: blind human score A+B+C (0--6) of the base model (plain
-  prompt, grey) and the control (blue, seed 1337). The control is better on 50 of 60 prompts and the base on 7.
-  The base wins on three multi-turn, three nonsense and one brief prompt.}
-  \label{fig:perprompt}
+  \includegraphics[width=\textwidth]{prereg_overview}
+  \caption{Preregistered set, blind human scores (seed 1337), and IFEval prompt-level strict of the same
+  checkpoints. The dashed line is the IFEval score of the prompt text itself used as the reply.}
+  \label{fig:overview}
 \end{figure}
 
-\clearpage
 \begin{figure}[h!]
   \centering
   \includegraphics[width=\textwidth]{finals}
@@ -24,4 +22,14 @@
   While it is constant, A is slightly \emph{below} the control and the 0.1$\times$ probe is below 0.3$\times$;
   both end above, so mid-run dev points do not rank the runs.}
   \label{fig:curves}
+\end{figure}
+
+\clearpage
+\begin{figure}[h!]
+  \centering
+  \includegraphics[height=0.86\textheight,keepaspectratio]{prereg_per_prompt}
+  \caption{Every prompt of the preregistered set: blind human score A+B+C (0--6) of the base model (plain
+  prompt, grey) and the control (blue, seed 1337). The control is better on 50 of 60 prompts and the base on 7
+  (three multi-turn, three nonsense, one brief).}
+  \label{fig:perprompt}
 \end{figure}

@@ -2,13 +2,13 @@
 \label{sec:results}
 
 \begin{table}[t]
-  \caption{Main results. A: all-token loss; B: without \smolc. SFT columns: mean $\pm$ SD over 3 seeds. Human score and clean endings
-  (preregistered set): seed 1337 only, $\pm$ SE over the 60 prompts. Retention: mean of HellaSwag, PIQA,
-  ARC-E and ARC-C. Base: plain prompt / chat template where they differ.}
+  \caption{Main results. A: all-token loss; B: without \smolc. SFT: mean $\pm$ SD over 3 seeds. Human score A+B+C and
+  clean endings (preregistered set): seed 1337, $\pm$ SE over 60 prompts. Retention: mean of HellaSwag, PIQA,
+  ARC-E, ARC-C. Base: plain prompt / chat template where they differ.}
   \label{tab:main}
   \centering
   \footnotesize
-  \setlength{\tabcolsep}{2.5pt}
+  \setlength{\tabcolsep}{1.2pt}
   \begin{tabular}{@{}lcccc@{}}
     \toprule
     & Base & Control & A & B \\
@@ -16,7 +16,7 @@
     Test loss $\downarrow$        & 1.885 & \pmsd{\textbf{1.1139}}{.0004} & \pmsd{1.1164}{.0004} & \pmsd{1.1206}{.0005} \\
     IFEval prompt (\%)            & 22.4 / 22.0 & \pmsd{19.4}{0.8} & \pmsd{19.2}{2.0} & \pmsd{9.7}{0.2} \\
     IFEval instr.\ (\%)           & 34.5 / 34.7 & \pmsd{31.5}{0.6} & \pmsd{32.1}{2.7} & \pmsd{19.4}{1.2} \\
-    Human A+B+C (0--6)            & 0.94 / 0.14 & \pmsd{3.54}{0.22} & \pmsd{3.58}{0.22} & \pmsd{3.56}{0.25} \\
+    Human (0--6)                  &0.94 / 0.14 & \pmsd{3.54}{0.22} & \pmsd{3.58}{0.22} & \pmsd{3.56}{0.25} \\
     Clean ending (\%)             & 36 / 2 & 93 & 89 & 87 \\
     Retention (\%)                & 48.4 & \pmsd{44.0}{0.1} & \pmsd{43.8}{0.1} & \pmsd{43.9}{0.2} \\
     Frozen CE $\downarrow$        & 2.800 & \pmsd{3.453}{.001} & \pmsd{3.333}{.004} & \pmsd{3.450}{.004} \\
@@ -26,75 +26,58 @@
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\linewidth]{prereg_overview}
-  \caption{Preregistered set, blind human scores (seed 1337), and IFEval prompt-level strict for the same
-  checkpoints. The dashed line is the IFEval score of the prompt text itself used as the reply.
-  Per-prompt scores are in Fig.~\ref{fig:perprompt}.}
-  \label{fig:overview}
+  \includegraphics[width=\linewidth]{prereg_by_category}
+  \caption{Blind human score A+B+C per category of the preregistered set (12 prompts each, seed 1337,
+  $\pm$ SE). SFT gains in every category; nonsense requests stay the weakest.}
+  \label{fig:category}
 \end{figure}
 
 \paragraph{SFT vs base}
-SFT teaches the turn structure. With the chat template, the base never emits \tok{assistant\_end}: 442 of its
-509 IFEval replies run to the token limit, while the control ends 365. On the preregistered set the control
-scores 3.54 against 0.94 (plain) and 0.14 (chat). It is better on 50 of 60 prompts (sign-flip $p<10^{-4}$) and
-ends cleanly in 93\% of replies against 36\% (Tab.~\ref{tab:main}, Fig.~\ref{fig:overview}).
+SFT teaches the turn structure. With the template, the base never emits \tok{assistant\_end} and 442 of 509
+IFEval replies run to the token limit; the control ends 365. On the preregistered set the control beats the base
+on 50 of 60 prompts (sign-flip $p<10^{-4}$) and ends cleanly in 93\% of replies against 36\%
+(Tab.~\ref{tab:main}), and it gains in every category (Fig.~\ref{fig:category}; per prompt in
+Fig.~\ref{fig:perprompt}).
 
 \paragraph{IFEval hides the gain}
-On IFEval, the control scores 19.4\% and the base 22.0\% (McNemar $p=0.17$--$0.48$ per seed). Returning the
-prompt itself as the reply scores 26.5\%, above every model. The base echoes the request in 401 of 509 replies,
-and in 68 of its 112 passes the request alone would pass. SFT models almost never copy (14--20 echoes per seed).
-They win where a short, structured reply is needed (forbidden words 6$\to$41\%, bullet lists 10$\to$28\%), and
-lose keyword checks that the echo satisfies (84$\to$20\%).
+The control scores 19.4\% and the base 22.0\% (McNemar $p=0.17$--$0.48$ per seed), yet the prompt itself, used as
+the reply, scores 26.5\% (Fig.~\ref{fig:overview}). The base echoes the request in 401 of 509 replies, and the request alone would pass 68 of
+its 112 passes; SFT models echo in 14--20. SFT wins where a short structured reply is needed (forbidden words
+6$\to$41\%, bullet lists 10$\to$28\%) and loses keyword checks that the echo satisfies (84$\to$20\%).
 
 \paragraph{Where the IFEval ability comes from (B)}
-Without \smolc, IFEval halves: 9.7\% against 19.4\%, with $p<10^{-7}$ on every seed. The drop is in the formats
-this source teaches with IFEval's own templates. For example, \texttt{<{}<title>{}>} falls from 85\% to 6\%:
-6,241 of the 6,261 train conversations that ask for it are \smolc. Decontamination removed the IFEval tasks,
-but the shared templates make IFEval partly in-distribution. On the preregistered set, which does not use
-these templates, B scores like the control (3.56 against 3.54). So what B loses looks specific to IFEval's
-formats. This is consistent with SFT mainly teaching formats~\cite{zhou2023lima}, but it rests on one seed.
+Without \smolc, IFEval halves ($p<10^{-7}$ on every seed), mostly on formats this source teaches with IFEval's
+own templates: \texttt{<{}<title>{}>} falls from 85\% to 6\%, and 6,241 of the 6,261 train conversations asking
+for it are \smolc. Decontamination removed the IFEval tasks, but the shared templates make IFEval partly
+in-distribution. On our preregistered set, which does not use them, B scores like the control (3.56 vs 3.54), so
+B's loss looks specific to IFEval's formats, consistent with SFT mainly teaching formats~\cite{zhou2023lima}
+(one seed).
 
 \paragraph{Response-only vs all-token loss (A)}
-A and the control do not differ in instruction following: IFEval $-0.3$\,pp (pooled $p=0.84$), human score
-3.58 against 3.54 ($p=0.89$). A's test assistant loss is higher by 0.0026 on all three seeds (about $6\times$ the
-seed SD), but its frozen CE is lower (3.33 against 3.45). The loss gap opens only during the learning-rate decay
-(Fig.~\ref{fig:curves}). Loss on prompt tokens helps mainly with long prompts and short
-replies~\cite{shi2024instruction,huertaenochian2024prompt}. In our data, 82\% of the input tokens are in the
-replies, so a null result is what that work predicts.
+No difference in instruction following: IFEval $-0.3$\,pp (pooled $p=0.84$), human score 3.58 vs 3.54
+($p=0.89$). A's test loss is higher by 0.0026 on all three seeds ($\approx6\times$ the seed SD), but its frozen
+CE is lower (3.33 vs 3.45); the gap opens only during the learning-rate decay (Fig.~\ref{fig:curves}). Prompt
+loss helps mainly with long prompts and short replies~\cite{shi2024instruction,huertaenochian2024prompt}; in our
+data 82\% of the input tokens are in the replies, so the null result is expected.
 
 \paragraph{Forgetting}
-Every arm loses retention: the control's benchmark mean drops from 48.4 to 44.0, and its frozen CE rises from
-2.80 to 3.45. The 0.1$\times$ probe recovers about half of the benchmark loss (46.1). It costs $+0.036$ test
-loss, and probably IFEval (16.5\% against 19.4\%, significant against only one control seed). Lowering the
-learning rate trades one for the other; it does not remove the forgetting~\cite{luo2023forgetting,biderman2024lora}.
+The control's benchmark mean drops from 48.4 to 44.0 and its frozen CE rises from 2.80 to 3.45. The 0.1$\times$
+probe recovers about half of the benchmark loss (46.1) but costs $+0.036$ test loss and probably IFEval
+(16.5\% vs 19.4\%, significant against one control seed only): a lower learning rate trades one for the other
+rather than removing forgetting~\cite{luo2023forgetting,biderman2024lora}.
 
 \paragraph{Failure cases}
-\begin{itemize}[nosep,leftmargin=*]
-  \item \emph{Refusal template.} After a wrong earlier answer (``Sydney'') and the user's ``Are you sure?'', every
-    arm replies ``I'm sorry for any confusion, but as an AI, I don't have real-time access\dots''. That apology
-    opens 276 train conversations, all from one source and with a system message that casts the assistant as
-    an AI. Only 19 train conversations challenge an answer.
-  \item \emph{Loops.} Greedy decoding loops~\cite{holtzman2020degeneration}: 88$\pm$13 of 509 control replies
-    repeat a line at least 5 times.
-  \item \emph{False premises.} Nonsense requests are the weakest category ($\approx$2 of 6), e.g.\ ``The first
-    person to walk on Mars was Neil Armstrong''.
-\end{itemize}
+After a wrong earlier answer (``Sydney'') and ``Are you sure?'', every arm replies ``I'm sorry for any confusion,
+but as an AI, I don't have real-time access\dots'': this apology opens 276 train conversations, all from one
+source with an AI-persona system message, while only 19 train conversations challenge an answer. Greedy
+decoding loops~\cite{holtzman2020degeneration} in 88$\pm$13 of 509 control replies, and false premises are the
+weakest category ($\approx$2 of 6; ``The first person to walk on Mars was Neil Armstrong'').
 
-\paragraph{Cost}
-Training took 89.8 GPU-h on Quadro RTX 6000s: pilots 20.5, nine final runs 61.8, the probe 6.9, and checks
-0.6. Across all runs this is 4.68B non-padding input tokens (one final run: 365.2M), with no interruptions or
-replayed updates. Evaluation took about 16 GPU-h on an RTX 5070. The inherited 50B pretraining tokens are
-counted separately.
-
-\paragraph{Limitations and next step}
-\begin{itemize}[nosep,leftmargin=*]
-  \item Three seeds per arm. The human scores cover one seed and 60 prompts, and the scorers are the authors;
-    base replies are recognizable.
-  \item The learning rate and epochs were tuned once, with the control recipe, and reused for A and B.
-  \item We used one dataset, and our GPUs differ from the reference RTX 3090.
-\end{itemize}
-The next experiment is to keep 0.3$\times$ and replay pretraining data during SFT~\cite{ibrahim2024continual},
-to test whether forgetting can be reduced without the cost of a lower learning rate. Code, the run ledger with
-every checkpoint's SHA256, and all commands are in our repository,
-\url{https://github.com/mivige/miniple-challenge} (branch \texttt{main}; the commit of every run is in
-\texttt{docs/SFT\_LEDGER.md}).
+\paragraph{Cost, limitations, next step}
+Training took 89.8 GPU-h on Quadro RTX 6000s (pilots 20.5, nine final runs 61.8, probe 6.9, checks 0.6) for 4.68B
+non-padding input tokens, with no interruptions or replays; evaluation took about 16 GPU-h on an RTX 5070; the 50B
+pretraining tokens are inherited. Limits: three seeds; human scores on one seed and 60 prompts by the authors
+themselves; learning rate and epochs tuned only for the control; one dataset; GPUs other than the reference RTX
+3090. Next, we would keep 0.3$\times$ and replay pretraining data~\cite{ibrahim2024continual} to reduce forgetting
+without lowering the learning rate. Code, run ledger with all checkpoint hashes, and commands:
+\url{https://github.com/mivige/miniple-challenge}.
