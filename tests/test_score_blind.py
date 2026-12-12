@@ -87,7 +87,8 @@ class BlindScoringTests(unittest.TestCase):
         self.assertEqual(len(todo), 1)
         self.assertEqual(todo[0]["criterion"], "A")
         page = blind_discuss.build(todo, {"s1": read_rows(s1), "s2": read_rows(s2)})
-        self.assertIn(todo[0]["item"], page)
+        self.assertIn(f"<tr data-item='{todo[0]['item']}' data-crit='A'>", page)
+        self.assertEqual(page.count("type='radio'"), 3)  # one disputed criterion, scores 0/1/2
         self.assertNotIn("m1", page.replace("m1 answer", ""))  # no label outside the reply text
         res = self.d / "blind" / "resolved.csv"
         res.write_text(f"item,criterion,score\n{todo[0]['item']},A,\n", encoding="utf-8")  # not agreed yet

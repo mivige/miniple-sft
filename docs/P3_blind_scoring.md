@@ -62,8 +62,12 @@ Fill only `A`, `B`, `C` and `D`, plus `notes` if useful.
    - Build the discussion page:
      `python sft/blind_discuss.py --discuss runs/eval/blind/to_discuss.csv --sheet P1=runs/eval/blind/filled/sheet_P1.csv --sheet P2=runs/eval/blind/filled/sheet_P2.csv --sheet P3=runs/eval/blind/filled/sheet_P3.csv --out runs/eval/blind/discuss.html`.
      It shows each reply with the three scores and the notes, never the model.
-   - The three scorers discuss each row, apply the rubric, and write the agreed value in the `score` column of
-     `resolved.csv`.
+   - Open the page in Chrome or Edge and press **Open resolved.csv**; allow editing.
+   - The three scorers discuss each row, apply the rubric, and click the agreed value. Each click saves it in the `score`
+     column of `resolved.csv`, and × clears it.
+   - The page shows how many rows are agreed; "only open" hides the replies already settled.
+   - Reopening the page and the file restores the scores already agreed.
+   - Other browsers cannot save in place. There, press **Download resolved.csv** at the end and replace the file.
    - Then rerun the command with `--resolved runs/eval/blind/resolved.csv`. Rows with an empty score are listed again
      in `to_discuss.csv`.
 3. The results go into `docs/REPORT_P3_evaluation.md` and `docs/P3_decisions.md`:

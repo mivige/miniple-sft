@@ -576,6 +576,17 @@ Decisions:
   - `score_blind.py --resolved` now skips rows with an empty score, so a partly filled file is accepted.
   - The rows still open are listed again in `to_discuss.csv`, which no longer overwrites the agreed scores.
 - **Tests.** The test of the 2-point rule also covers the page and a partly filled resolved file. The 24 P3 tests pass.
+- **Interactive page (2026-12-12).** The discussion page records the agreed scores itself:
+  - "Open resolved.csv", then one click per disputed criterion. Each click writes the file in place with the File
+    System Access API (Chrome/Edge), as P2's scoring page does; other browsers can download the updated file.
+  - It shows the progress and the rubric, and can hide the replies already settled.
+  - Its JavaScript was checked in headless Edge on the real 86 rows:
+    - loading and saving an unchanged file gives the identical text (BOM, CRLF);
+    - each click writes its own row and × restores the original;
+    - a filled file reloads with its scores;
+    - a file without the item/criterion/score columns is rejected.
+
+    Writing to disk needs a user click, so it is not part of the headless check.
 
 ## Open points
 
