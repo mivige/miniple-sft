@@ -300,6 +300,17 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   - Correzioni di premesse false: nessun insieme riconoscibile con regex; le 1,428
     occorrenze di "misconception / not true" sono quasi tutte lessico di logica e
     matematica (campione di 8 letto a mano). Risposta approssimativa, non un conteggio.
+- **2026-12-12** — Failure case scelti con P3 (sua sezione 5): 1 template, 2 titolo
+  (dati solo in smol-contraints), 3 repeat_prompt (dati assenti), 4 template di rifiuto
+  da smol-summarize-5k, 5 loop (decoding); note brevi su `[Your Name]` e premesse false.
+  Sezione 7 di `docs/REPORT_P1_data.md` completata con la tabella dei failure case.
+  Verificati i system message delle 276 conversazioni del template di rifiuto: tutti
+  presentano l'assistente come un'AI, di solito con un compito preciso (assistenza
+  tecnica, voli, caffè). La frase "virtual assistant for email management" che avevo
+  mandato a P3 veniva da una *risposta*, non da un system message: corretta.
+  Correzioni proposte a P3 per la sua sezione 5: conversazioni e non "replies";
+  descrizione dei system message; "13 match" invece di "at most 13" (i conteggi
+  sono lower bound); "we did not look for" invece di "we found no data source".
 
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 

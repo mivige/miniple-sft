@@ -2,8 +2,8 @@
 
 Draft of the data and template part of the team report (`templates/REPORT.md`). The template and the data pipeline
 go into *Method*, the commands and hashes into *Reproduction*, the statistics into *Results*, and the caveats into
-*Cost and limitations*. Status on 2026-12-08: the template and all data used by the final runs are complete. The
-failure-case analysis with P3 is still open.
+*Cost and limitations*. Status on 2026-12-12: the template and all data used by the final runs are complete, and the
+failure cases were selected with P3 (`docs/REPORT_P3_evaluation.md`, section 5).
 
 Every number comes from `data/sft/manifest.json`, `data/sft_decontam/manifest.json`, `docs/SFT_LEDGER.md` (P2) or
 `docs/RICK.md` (P1's log), and was produced by the scripts named next to it.
@@ -360,8 +360,8 @@ the kind of data, not from its amount. The instruction types that fall are those
 
 - 99.7% of the conversations that ask for a `<<title>>` are `smol-contraints` (6,241 of 6,261). Without them, train
   has 20 such requests among 435,849 conversations, and B gives a title in 6% of the IFEval cases.
-- `repeat_prompt` is the opposite case: the instruction is practically absent from all of train (at most 13
-  conversations, none from `smol-contraints`), and no SFT arm learns it. P3 found that the control answers directly
+- `repeat_prompt` is the opposite case: the instruction is practically absent from all of train (only 13
+  conversations match IFEval's wording, none from `smol-contraints`), and no SFT arm learns it. P3 found that the control answers directly
   instead (20–24 of 40 replies under 100 tokens), while the base passes 11 of them by echoing the prompt.
 - Consequence for the report: for control and treatment A, IFEval measures how well the model follows **constraint
   templates seen in training**, with different tasks (the IFEval tasks themselves were removed, section 4). It is not
@@ -381,11 +381,29 @@ sources; it has not been computed yet.
   p = 0.84); A has a small, consistent cost on held-out assistant loss (+0.0026 on test) and a lower frozen CE (3.33
   vs 3.45) (P3). The choice of mask matters much less than the choice of data.
 
-**Failure cases** (to be completed with P3 after the blind scoring). One data observation is already measured:
-P3's control fails IFEval 1069 by repeating `[Your Name]` 255 times, and 946 train conversations have a reply
-containing `[Your Name]` (`smol-magpie-ultra-short` 634, `smol-contraints` 164, `openhermes-50k` 73,
-`smol-summarize-5k` 66). That the data teaches this placeholder is measured; that
-it causes the loop is not.
+**Failure cases.** They were selected with P3 after the blind scoring; the replies and the selection rules are in
+`docs/REPORT_P3_evaluation.md`, section 5. The data side, counted with `sft.instruction_patterns` as above
+(conversations, regex lower bounds; that a pattern is in the data does not show that it causes the failure):
+
+| P3's case | Failure | What the train data show |
+|---|---|---|
+| 1. Base copies and continues (IFEval 227) | The base never ends its turn | Template, not data: the chat tokens were never trained before SFT (P2) |
+| 2. B drops the `<<title>>` (IFEval 337) | Format lost with its source | 6,261 title requests, 6,241 from `smol-contraints`; 20 left in B's train |
+| 3. `repeat_prompt` (IFEval 288) | No arm learns it | 13 conversations match the wording, none from `smol-contraints` |
+| 4. Refusal template (`multi-06`, all arms) | "I'm sorry for any confusion, but as an AI, I don't have real-time access…" instead of correcting "Sydney" to Canberra | Replies starting with "I'm sorry for any confusion/inconvenience, but as an AI": 276 conversations (320 turns), **all** `smol-summarize-5k`, all with a system message. "as an AI" in a reply: 668 (597 `smol-summarize-5k`, 17.5% of that source). "don't have real-time access" or similar: 256 (194 `smol-summarize-5k`). A later user turn with "are you sure" / "check again": 19 in all of train |
+| 5. Loops to the limit (`nonsense-08`, `fmt-03`, IFEval 321) | Counting or repeating a table row until 512/1,280 tokens | No data source was looked for; attributed to greedy decoding by P3. F4 removes only a reply repeated across ≥ 3 turns, not a loop inside one reply |
+| Note: `[Your Name]` (IFEval 1069) | Placeholder repeated 255 times | 946 conversations have it in a reply (`smol-magpie-ultra-short` 634, `smol-contraints` 164, `openhermes-50k` 73, `smol-summarize-5k` 66) |
+| Note: false premises (`nonsense-01`, `nonsense-06`) | False premise answered as fact | No recognizable set of false-premise corrections found. "misconception / false premise / is not true" matches 1,428 conversations, but a hand-read sample of 8 is mostly logic and math vocabulary; replies opening with "Actually," / "that's not correct": 74, and the samples read are not false premises either. Regexes cannot rule such data out |
+
+Case 4 is the clearest data-related failure. The apology comes from one source, where every one of the 276
+conversations has a system message that casts the assistant as an AI, usually with a specific job ("You are a
+tech support AI designed to guide users through troubleshooting their internet connection", "You are a chatbot
+that can assist users in booking flight tickets…"; 6 read by hand, and the most common openings are "You are an
+AI chatbot that" and "You are an AI assistant that"). In the replies read by hand, the user asks for real-time
+information (restaurants, events, caterers). At evaluation there is no system message,
+and the model also uses the apology when the user only challenges an answer, a situation that train almost never
+shows (19 conversations). It is also a data issue that our filters did not target: the refusal rule was measured and
+rejected (section 3) because most refusals in the sample were reasonable.
 
 ## 8. Limitations
 
@@ -404,7 +422,9 @@ it causes the loop is not.
   (1,491 of 5,000): the model never sees long-document tasks in SFT.
 
 **Filters.** F1 and F2 are heuristics with measured false positives on the 10k sample (about 1 in 38 and 3–4 in 16).
-F2 is not a language identifier: it relies on letters and English function words.
+F2 is not a language identifier: it relies on letters and English function words. F4 catches the same reply
+repeated across turns, not repetition inside one reply. Persona-specific replies (e.g. the "as an AI, I don't have
+real-time access" apology of `smol-summarize-5k`, section 7) were kept.
 
 **Deduplication and split.**
 - Near-duplicates are computed on the user side only. Two conversations with different prompts and near-identical
