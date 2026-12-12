@@ -553,6 +553,13 @@ The final pick is made with P1. Seed 1337 unless noted:
   - The scorers are the authors of the models.
   - Agreement on A, the instruction-following criterion, is the lowest (κ 0.67).
   - 86 of the 900 A/B/C score triples needed discussion. Averaging them instead changes no model by more than 0.09.
+  - *Consistency on identical replies.* In 20 pairs, two arms gave byte-identical replies to the same prompt.
+    - In 13 pairs the scorers gave both replies the same scores.
+    - In the other 7, the final A+B+C differs by 0.33–1.67, mostly on A.
+    - In `brief-04`, base `plain` and the control give the same visible reply, "Yes, the Sun is a planet." (the base's
+      only adds a leading space), yet they score 3.7 and 2.0.
+
+    Single-reply differences of this size are within the scorers' own noise.
   - The paired comparisons on these scores are exploratory.
 
 ## 7. Artifact index

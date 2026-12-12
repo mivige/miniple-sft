@@ -624,6 +624,24 @@ Figures: `sft/plot_blind.py` → `docs/figures/sft/prereg_{overview,by_category,
 - The SFT checkpoints are at seed 1337.
 - IFEval is shown next to the human score, together with the 26.5% scored by copying the prompt.
 
+**Consistency on identical replies (checked after unblinding).** 20 pairs of byte-identical replies to the same prompt
+come from different arms (25 items).
+- 13 pairs got identical scores from all three scorers.
+- 7 differ by 0.33–1.67 on the final A+B+C, mostly on A. For example, `fmt-09`, control vs A: 1.67.
+- `brief-04` is not byte-identical: the base's reply has an extra leading space. The text shown is the same ("Yes, the
+  Sun is a planet."), yet the scores are 3.7 for the base and 2.0 for the control.
+
+So differences of one or two points on single replies are within scorer noise. This is in report section 6.
+
+**Failure-case candidates from the preregistered set (2026-12-12).** `sft/failure_candidates.py` has four more rules,
+written after unblinding:
+- S1: control below base plain, 7 prompts;
+- S2: all arms ≤ 2, 7 prompts;
+- S3: arms differ by ≥ 3, 11 prompts;
+- S4: control at the 512-token limit, 3 prompts.
+
+All matches are listed in `runs/eval/failure_candidates.md`.
+
 Reading:
 - The human scores separate SFT from the base clearly. IFEval does not, because of the echo (3.7).
 - They do not separate the arms.

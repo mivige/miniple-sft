@@ -1,9 +1,12 @@
-"""Candidate failure cases from the IFEval outputs, by fixed rules (owner: P3, to be picked with P1).
+"""Candidate failure cases by fixed rules, from IFEval and the preregistered set (owner: P3, to be picked with P1).
 
-Only IFEval outputs are used, so the preregistered set stays blind until it is scored. Each rule is a
-mechanical filter over the per-prompt results and the generations of
+IFEval rules (R1-R5) are mechanical filters over the per-prompt results and the generations of
 runs/eval/{base50b,final_<arm>[_s1338|_s1339]}/ifeval_chat/. Candidates are listed by IFEval key,
 with a short excerpt.
+
+Preregistered-set rules (S1-S4) were added on 2026-12-12, after the blind scoring was complete. They read
+the agreed per-prompt A+B+C from runs/eval/blind/scores.json and the seed-1337 replies. Every match is
+listed with the replies of base (plain), control, A and B. Like R1-R5, they were written after seeing results.
 
     python sft/failure_candidates.py --out runs/eval/failure_candidates.md
 
@@ -15,6 +18,10 @@ Rules:
                           3 treatment B seeds
   R4 repeat_prompt        `combination:repeat_prompt` missed by all 3 control seeds (all of them)
   R5 SFT loses a keyword  `keywords:existence` followed by the base (chat), missed by all 3 control seeds
+  S1 SFT worse than base  control A+B+C below base (plain prompt)
+  S2 every arm fails      control, A and B all at A+B+C <= 2
+  S3 arms disagree        control, A and B differ by >= 3 points (one seed: shows reply-level variance)
+  S4 control never ends   control reply hits the 512-token limit
 """
 from __future__ import annotations
 
@@ -61,9 +68,57 @@ def excerpt(text: str, n: int = EXCERPT) -> str:
     return (t[:n] + " […]") if len(t) > n else t
 
 
+PRESET = {"base_plain": ("Base, plain", "base50b/prompt_set_plain.jsonl"),
+          "control": ("Control", "final_control/prompt_set_chat.jsonl"),
+          "trtA": ("Treatment A", "final_trtA/prompt_set_chat.jsonl"),
+          "trtB": ("Treatment B", "final_trtB/prompt_set_chat.jsonl")}
+
+
+def preregistered(scores_path: Path) -> list[str]:
+    """Markdown for the preregistered-set rules S1-S4."""
+    prompts = {r["id"]: r for r in (json.loads(l) for l in (ROOT / "sft" / "eval_sets" / "prompt_set.jsonl")
+                                    .read_text(encoding="utf-8").splitlines() if l.strip())}
+    abc = json.loads(scores_path.read_text(encoding="utf-8"))["per_prompt_ABC"]
+    gen = {lab: {r["id"]: r for r in (json.loads(l) for l in (EVAL / f).read_text(encoding="utf-8").splitlines()
+                                      if l.strip())}
+           for lab, (_, f) in PRESET.items()}
+    arms = ("control", "trtA", "trtB")
+    ids = sorted(prompts)
+    rules = {
+        "S1 SFT worse than base: control A+B+C below base (plain)":
+            [i for i in ids if abc["control"][i] < abc["base_plain"][i]],
+        "S2 every arm fails: control, A and B all at A+B+C <= 2":
+            [i for i in ids if max(abc[a][i] for a in arms) <= 2],
+        "S3 arms disagree by >= 3 points (seed 1337 only)":
+            [i for i in ids if max(abc[a][i] for a in arms) - min(abc[a][i] for a in arms) >= 3],
+        "S4 control hits the 512-token limit":
+            [i for i in ids if gen["control"][i]["stop_reason"] == "max_new_tokens"],
+    }
+    lines = ["# Failure-case candidates (preregistered set, after the blind scoring)", "",
+             "A+B+C (0-6) is the agreed score or the mean of the three scorers (`runs/eval/blind/scores.json`).", ""]
+    for title, ks in rules.items():
+        lines += [f"## {title}", "", f"{len(ks)} prompts: " + ", ".join(ks), ""]
+        for i in ks:
+            pr = prompts[i]
+            turns = " / ".join(f"{m['role']}: {excerpt(m['content'], 200)}" for m in pr["messages"])
+            lines += [f"### {i} ({pr['category']})", "", f"- **Conversation:** {turns}", f"- **Check:** {pr['check']}"]
+            for lab, (name, _) in PRESET.items():
+                r = gen[lab][i]
+                n = top_line(r["text"])[1]
+                loop = f"; line repeated {n}×" if n >= 5 else ""
+                lines.append(f"- **{name}** (A+B+C {abc[lab][i]:.1f}; {r['stop_reason']}, {r['new_tokens']} tokens"
+                             f"{loop}): {excerpt(r['text'], 400)}")
+            lines.append("")
+    for title, ks in rules.items():
+        print(f"{len(ks):4d}  {title}")
+    return lines
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--out", type=Path, default=EVAL / "failure_candidates.md")
+    p.add_argument("--scores", type=Path, default=EVAL / "blind" / "scores.json",
+                   help="blind scores with per_prompt_ABC; the S rules are skipped if missing")
     args = p.parse_args(argv)
 
     docs = {d["key"]: d for d in load_docs(SUBSET)}
@@ -105,6 +160,10 @@ def main(argv=None) -> int:
                 lines.append(f"- **{name}** ({r['stop_reason']}, {r['new_tokens']} tokens, prompt "
                              f"{'pass' if r['prompt_level_strict_acc'] else 'fail'}{loop}): {excerpt(r['text'])}")
             lines.append("")
+    if args.scores.exists():
+        lines += preregistered(args.scores)
+    else:
+        print(f"{args.scores} not found: preregistered-set rules skipped")
     args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     for title, ks in rules.items():
         print(f"{len(ks):4d}  {title}")
