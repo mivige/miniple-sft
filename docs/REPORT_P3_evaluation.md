@@ -2,14 +2,15 @@
 
 Draft of the evaluation part of the team report (`templates/REPORT.md`): the protocol goes into
 *Method* and *Reproduction*, the tables into *Results*, the analysis into *Interpretation* and
-*Cost and limitations*. Status on 2026-12-01:
+*Cost and limitations*. Status on 2026-12-12:
 - the protocol is frozen;
-- evaluated so far:
+- evaluated:
   - the base model;
   - the three arms × three seeds, on dev and test;
   - a full-data control at LR 0.1×;
   - the LR-grid pilots;
-- the preregistered set is not scored yet: the blind sheets are ready (2026-12-07), and scoring by the three team members is pending.
+- the preregistered set has been scored blind by the three team members, and the disagreements have been discussed (3.8);
+- still open: the final pick of failure cases with P1 (section 5).
 
 Source of every number: `docs/P3_decisions.md` and the JSON files under `runs/eval/`.
 
@@ -120,9 +121,15 @@ python sft/blind_sheet.py --set sft/eval_sets/prompt_set.jsonl --seed 20261207 -
     --gen base_plain=runs/eval/base50b/prompt_set_plain.jsonl --gen base_chat=runs/eval/base50b/prompt_set_chat.jsonl \
     --gen control=runs/eval/final_control/prompt_set_chat.jsonl --gen trtA=runs/eval/final_trtA/prompt_set_chat.jsonl \
     --gen trtB=runs/eval/final_trtB/prompt_set_chat.jsonl
-python sft/score_blind.py --key runs/eval/blind/key.json --sheet P1=<filled_P1.csv> --sheet P2=<filled_P2.csv> --sheet P3=<filled_P3.csv> \
-    [--resolved runs/eval/blind/resolved.csv] --out runs/eval/blind/scores.json
+python sft/score_blind.py --key runs/eval/blind/key.json --sheet P1=runs/eval/blind/filled/sheet_P1.csv \
+    --sheet P2=runs/eval/blind/filled/sheet_P2.csv --sheet P3=runs/eval/blind/filled/sheet_P3.csv \
+    --resolved runs/eval/blind/resolved.csv \
+    --compare trtA:control --compare trtB:control --compare control:base_plain --compare base_plain:base_chat \
+    --out runs/eval/blind/scores.json
 ```
+
+Without `--resolved`, the script writes `to_discuss.csv` and stops. `sft/blind_discuss.py` turns that file into the
+discussion page, which saves the agreed scores into `resolved.csv` (`docs/P3_blind_scoring.md`).
 
 Post-hoc analyses (CPU): `python sft/ifeval_echo.py --runs <run>/ifeval_chat ... --out runs/eval/ifeval_echo.json`
 and `python sft/failure_candidates.py --out runs/eval/failure_candidates.md`.
@@ -158,8 +165,9 @@ checkpoints use `chat`.
 | IFEval instruction-level strict | 34.53% | 34.65% | 31.5 ± 0.6% | 32.1 ± 2.7% | 19.4 ± 1.2% |
 | IFEval prompt-level loose | 24.36% | 24.17% | 21.2 ± 1.1% | 21.3 ± 2.1% | 11.0 ± 0.3% |
 | IFEval instruction-level loose | 36.45% | 36.83% | 33.7 ± 0.3% | 34.0 ± 2.6% | 21.6 ± 0.9% |
-| Preregistered set, mean A+B+C (0–6) | pending (blind) | pending (blind) | pending | pending | pending |
-| Preregistered set, share D = 1 | pending (blind) | pending (blind) | pending | pending | pending |
+| Preregistered set, mean A+B+C (0–6), ± SE over 60 prompts, seed 1337 | 0.94 ± 0.18 | 0.14 ± 0.07 | 3.54 ± 0.22 | 3.58 ± 0.22 | 3.56 ± 0.25 |
+| Preregistered set, share A = 2, seed 1337 | 6.1% | 0.0% | 24.4% | 25.0% | 34.4% |
+| Preregistered set, share D = 1, seed 1337 | 36.1% | 1.7% | 92.8% | 89.4% | 86.7% |
 | HellaSwag `acc_norm` (± 0.48) | 39.29% | | 35.77 ± 0.12% | 36.77 ± 0.19% | 35.62 ± 0.15% |
 | PIQA `acc` (± 1.1) | 67.74% | | 63.60 ± 0.41% | 63.22 ± 0.41% | 63.57 ± 0.52% |
 | ARC-Easy `acc` (± 1.0) | 58.33% | | 50.62 ± 0.12% | 49.23 ± 0.23% | 50.79 ± 0.52% |
@@ -167,7 +175,8 @@ checkpoints use `chat`.
 | Frozen CE | 2.7998 | | 3.4526 ± 0.0007 | 3.3331 ± 0.0040 | 3.4500 ± 0.0035 |
 
 Loss and multiple-choice metrics do not depend on the prompting condition, so the base has one value for
-them. Treatment B's loss is not a neutral comparison: dev and test contain `smol-contraints` conversations,
+them. The preregistered set was scored for seed 1337 only (300 replies), so its SFT cells are single runs, not
+3-seed means (3.8). Treatment B's loss is not a neutral comparison: dev and test contain `smol-contraints` conversations,
 which B never trained on.
 
 ### 3.2 Paired comparisons
@@ -329,6 +338,67 @@ not that it is the cause.
 So the base's IFEval score is mostly not instruction following. The SFT models reach a similar score mostly
 without the copy. We report IFEval as is, since the subset and verifier are frozen, and read it with this table.
 
+### 3.8 Preregistered set, blind human scoring
+
+**Setup.**
+- 60 prompts × 5 models: base `plain`, base `chat`, and control, A and B at seed 1337, for 300 replies.
+- All three team members scored all 300 independently, from the shuffled sheet without model names.
+- Criteria (`sft/eval_sets/RUBRIC.md`):
+  - A: follows the item's check, 0–2;
+  - B: content correct and relevant, 0–2;
+  - C: fluent and coherent, 0–2;
+  - D: ends cleanly, 0/1.
+
+**Agreement between the scorers** (300 replies; quadratic-weighted Cohen's κ, mean over the three pairs):
+
+| Criterion | Exact agreement | κ | κ per pair (P1-P2, P1-P3, P2-P3) |
+|---|---:|---:|---|
+| A | 74.0% | 0.67 | 0.68, 0.67, 0.66 |
+| B | 80.3% | 0.80 | 0.82, 0.80, 0.78 |
+| C | 84.9% | 0.82 | 0.82, 0.83, 0.82 |
+| D | 93.8% | 0.87 | 0.86, 0.81, 0.95 |
+
+**Disagreements.**
+- 86 scores on 69 replies differed by 2 points between two scorers: A 36, B 23, C 27.
+- All three scorers discussed them together on a page that showed neither the model nor the key, and recorded
+  the agreed score. The rubric prescribes this. Every other score is the mean of the three.
+- Averaging those 86 cases instead of discussing them would move every model by at most 0.09 on A+B+C and
+  would leave the ranking unchanged.
+
+**Scores** (mean over the 60 prompts ± standard error; categories have 12 prompts each):
+
+| | Base plain | Base chat | Control | Treatment A | Treatment B |
+|---|---:|---:|---:|---:|---:|
+| **A+B+C (0–6)** | 0.94 ± 0.18 | 0.14 ± 0.07 | **3.54 ± 0.22** | 3.58 ± 0.22 | 3.56 ± 0.25 |
+| A, follows the check | 0.16 | 0.04 | 0.74 | 0.81 | 0.87 |
+| B, content | 0.09 | 0.04 | 1.00 | 0.99 | 1.03 |
+| C, fluency | 0.68 | 0.06 | 1.81 | 1.78 | 1.66 |
+| Share A = 2 | 6.1% | 0.0% | 24.4% | 25.0% | 34.4% |
+| Share D = 1 | 36.1% | 1.7% | 92.8% | 89.4% | 86.7% |
+| A+B+C, format | 0.44 | 0.28 | 3.92 | 3.47 | 3.17 |
+| A+B+C, brief | 0.83 | 0.33 | 3.44 | 4.00 | 4.00 |
+| A+B+C, nonsense | 0.81 | 0.06 | 1.94 | 2.06 | 1.97 |
+| A+B+C, multi-turn | 2.36 | 0.06 | 3.53 | 3.39 | 3.81 |
+| A+B+C, task | 0.25 | 0.00 | 4.89 | 4.97 | 4.86 |
+| Stops before the 512-token limit (of 60) | 27 | 4 | 57 | 55 | 54 |
+
+How the replies stop:
+- the SFT models stop at `<|assistant_end|>`;
+- base `plain` stops at its stop string `"\nUser:"` (22) or at `<|bos|>` (5);
+- base `chat` stops only at `<|bos|>` (4).
+
+The standard error per category is 0.3–0.6 for the SFT models.
+
+**Paired comparisons** (exploratory, not preregistered): sign-flip permutation test on the per-prompt A+B+C,
+100,000 permutations. Here "better" means prompts where the first model scores higher / where the second does.
+
+| Comparison | Difference | Prompts better (first / second) | p |
+|---|---:|---|---:|
+| A − control | +0.03 | 23 / 22 | 0.89 |
+| B − control | +0.02 | 21 / 26 | 0.96 |
+| control − base plain | +2.61 | 50 / 7 | < 10⁻⁴ |
+| base plain − base chat | +0.79 | 25 / 6 | < 10⁻⁴ |
+
 ## 4. Interpretation
 
 Three seeds per arm. Differences are called consistent only when they have the same sign on all three seeds.
@@ -340,6 +410,9 @@ Three seeds per arm. Differences are called consistent only when they have the s
   - The drop is concentrated on the format constraints that the subset teaches with IFEval's own
     instruction templates: titles in `<<…>>`, fixed answer options, placeholders.
   - So nearly all of the measured IFEval ability comes from that subset.
+  - The drop does not appear on our own preregistered set (3.8), which does not use IFEval's templates. There B scores
+    like the control: A+B+C 3.56 against 3.54. So what B loses looks like IFEval's specific formats rather than
+    instruction following in general. That set is one seed and 60 prompts, so this is a hypothesis, not a result.
   - This is not contamination in the strict sense: the IFEval tasks were removed from train
     (`sft/eval_decontam.py`). It does mean that the shared templates make IFEval partly an in-distribution
     test for models trained on `smol-contraints`.
@@ -354,7 +427,7 @@ Three seeds per arm. Differences are called consistent only when they have the s
     these is at most about 2 standard errors of one benchmark run.
   - The mean of the four benchmarks is the same: 43.8 against 44.0.
   - Conclusion: response-only loss ends slightly better on the metric it optimizes, and A keeps a lower frozen CE.
-    IFEval and the benchmark mean do not separate the two.
+    IFEval, the benchmark mean and the human scores (A+B+C +0.03, p = 0.89) do not separate the two.
 - **SFT vs base.** SFT teaches the turn structure:
   - about 70% of IFEval replies end with `<|assistant_end|>`, against 0 for the base;
   - the median reply drops from 1,280 to about 235 tokens;
@@ -368,6 +441,20 @@ Three seeds per arm. Differences are called consistent only when they have the s
   - **Consequence:** most of the base's IFEval score comes from copying the prompt.
     - Returning the prompt unchanged scores 26.5%, more than any model.
     - IFEval numbers are always read together with the echo table and the reply diagnostics.
+  - **Human scores show the gap that IFEval hides.** On the preregistered set, copying the request earns nothing.
+    - The control scores 3.54 of 6, against 0.94 for the base in `plain` and 0.14 in `chat`.
+    - The control is better on 50 of 60 prompts and the base plain on 7.
+    - In `chat`, the base runs to the limit on 56 of 60 replies and ends cleanly on 1.7%, against 92.8% for the control.
+    - The base does best on multi-turn in `plain` (2.36), where its plain-text dialogue format continues the
+      conversation.
+- **What SFT still does poorly on the preregistered set.**
+  - Nonsense requests are the weakest category for all three arms, about 2 of 6.
+    - The replies are fluent (C 1.5–1.6), but A is 0.14–0.22.
+    - The rubric gives A = 2 only when the reply identifies the false premise. That happens in at most 1 of 12
+      replies per arm.
+  - About a quarter of the replies fully meet the check (A = 2): 24–34%.
+  - B has the highest share of A = 2 (34%) and the lowest fluency (C 1.66 against 1.81) and clean endings (86.7%
+    against 92.8%). These are single-seed differences, not tested.
 - **Repetition loops.** SFT increases them: 61–128 of 509 replies over the 9 runs, against 45 for the base in `chat`. A
   part of the SFT replies hit the token limit inside a loop instead of ending.
   - `combination:repeat_prompt` falls to 0% for every SFT arm. On those 40 prompts the control loops only in 5–7
@@ -392,8 +479,8 @@ Three seeds per arm. Differences are called consistent only when they have the s
 
 ## 5. Failure cases (collected with P1)
 
-From IFEval only, so far. Preregistered-set outputs are not quoted here until the blind scoring is
-done, so the scorers are not unblinded.
+From IFEval so far. The blind scoring is complete (3.8), so preregistered-set replies can now be quoted as well.
+They are chosen with P1, like the IFEval ones.
 
 Candidates are selected by fixed rules (`sft/failure_candidates.py` → `runs/eval/failure_candidates.md`). The number of
 IFEval prompts matching each rule:
@@ -450,9 +537,15 @@ The final pick is made with P1. Seed 1337 unless noted:
 - **Post-hoc analyses.** The prompt-echo analysis (3.7) and the failure-case rules were defined after seeing the
   outputs. They describe the scores; they do not test a hypothesis.
 - **Blindness of the scoring.** The sheet hides the model names, but base replies are often recognizable: they copy
-  the prompt and run to the limit. The scorers are team members who have seen IFEval outputs. No one has seen
-  preregistered-set outputs.
-- **Not done yet.** The preregistered set is not scored.
+  the prompt and run to the limit. The scorers are team members who have seen IFEval outputs. No one had seen
+  preregistered-set outputs before scoring.
+- **Scope of the human scores.**
+  - Seed 1337 only and 60 prompts: the standard error of A+B+C is about 0.22 per model.
+  - Differences between the SFT arms of less than about 0.5 cannot be resolved, and per-category ones are smaller still.
+  - The scorers are the authors of the models.
+  - Agreement on A, the instruction-following criterion, is the lowest (κ 0.67).
+  - 86 of the 900 A/B/C score triples needed discussion. Averaging them instead changes no model by more than 0.09.
+  - The paired comparisons on these scores are exploratory.
 
 ## 7. Artifact index
 
@@ -471,6 +564,9 @@ The final pick is made with P1. Seed 1337 unless noted:
 | LR-grid pilots | `runs/eval/pilot150k_lr{0.03,0.1,0.6,1}x/` (`summary.json`, `dev_loss.json`, `frozen_ce.json`, `retention.json`) | in `docs/SFT_LEDGER.md` |
 
 | Blind sheet and key | `runs/eval/blind/{sheet.csv,key.json}` (seed 20261207); `sheet_P{1,2,3}.csv` are identical copies | `7f1a56f2…e4e3` / `0647d97f…21b6` |
+| Filled sheets | `runs/eval/blind/filled/sheet_P{1,2,3}.csv` | `eabc202b…`, `e32fb0c2…`, `3f0ef9df…` |
+| Agreed scores of the 2-point disagreements | `runs/eval/blind/resolved.csv` (86 rows) | — |
+| Blind scores | `runs/eval/blind/scores.json` | — |
 | IFEval echo analysis | `runs/eval/ifeval_echo.json` | — |
 | Failure-case candidates | `runs/eval/failure_candidates.md` | — |
 

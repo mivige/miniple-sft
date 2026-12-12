@@ -588,6 +588,42 @@ Decisions:
 
     Writing to disk needs a user click, so it is not part of the headless check.
 
+### Blind scoring: results (2026-12-12)
+
+The three scorers discussed the 86 2-point disagreements together on the discussion page and recorded all 86 agreed
+scores in `runs/eval/blind/resolved.csv`:
+- agreed values: 37 at 0, 22 at 1, 27 at 2;
+- against the mean of the three scorers: 42 lower, 29 higher, 15 equal.
+
+Only after that was the key used. Command: report section 2, with `--resolved` and four exploratory `--compare`.
+
+| | Base plain | Base chat | Control | A | B |
+|---|---:|---:|---:|---:|---:|
+| A+B+C (± SE, 60 prompts) | 0.94 ± 0.18 | 0.14 ± 0.07 | 3.54 ± 0.22 | 3.58 ± 0.22 | 3.56 ± 0.25 |
+| Share A = 2 | 6.1% | 0.0% | 24.4% | 25.0% | 34.4% |
+| Share D = 1 | 36.1% | 1.7% | 92.8% | 89.4% | 86.7% |
+| A+B+C with the 86 cases averaged instead of resolved | 0.92 | 0.16 | 3.60 | 3.67 | 3.61 |
+
+Exploratory sign-flip tests on the per-prompt A+B+C:
+
+| Comparison | Difference | p |
+|---|---:|---:|
+| A − control | +0.03 | 0.89 |
+| B − control | +0.02 | 0.96 |
+| control − base plain | +2.61 | < 10⁻⁴ |
+| base plain − base chat | +0.79 | < 10⁻⁴ |
+
+On nonsense prompts the mean A is 0.14 (control), 0.22 (A) and 0.19 (B), while C is 1.5–1.6. A ≥ 1.5 in 0, 1 and 1 of
+12 replies respectively.
+
+Per category, criteria means and agreement: report 3.8; full numbers in `scores.json`.
+
+Reading:
+- The human scores separate SFT from the base clearly. IFEval does not, because of the echo (3.7).
+- They do not separate the arms.
+- B's IFEval drop does not show here. This is a hypothesis (IFEval-specific formats), not a result: one seed,
+  60 prompts.
+
 ## Open points
 
 - Blind scoring of the preregistered set. All outputs exist:
@@ -595,9 +631,7 @@ Decisions:
   - the 3 arms × 3 seeds;
   - the 0.1× control.
 
-  The three sheets are filled (2026-12-08). Next steps:
-  - the team discusses the 86 2-point disagreements;
-  - then `score_blind.py --resolved` gives the results.
+  Done (2026-12-12): sheets filled, disagreements discussed, results in report 3.8.
 
   After the report, publish the blind-scoring package in `docs/eval/blind/` (P2's proposal):
   - key;
@@ -609,8 +643,9 @@ Decisions:
   Before publishing:
   - check the notes;
   - check that scorers appear only as P1/P2/P3.
-- Failure cases of the final checkpoints, to be selected with P1.
-- Train/dev curves, with P2.
+- Failure cases of the final checkpoints, to be selected with P1. Candidates: report section 5,
+  `runs/eval/failure_candidates.md`, and now also preregistered-set replies.
+- Done: train/dev curves with P2 (2026-12-02, report 3.6).
 - Done: the IFEval subset and the preregistered set were sent to P1 and P2 before the final runs; P1/P2 built `data/sft_decontam`.
 - `tests/test_evaluate_loss.py` fails on Windows only at cleanup (`WinError 32`: the temporary `val.bin` is still memory-mapped when `TemporaryDirectory` deletes it); its assertions pass. Pre-existing, unrelated to the P3 changes.
 - Requested by P2: send the frozen IFEval subset and preregistered prompt set to P1 (decontamination) and P2 before the final runs; tell P2 when GPU slots are needed and for how long (max 4 concurrent jobs).
