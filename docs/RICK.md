@@ -311,6 +311,10 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   Correzioni proposte a P3 per la sua sezione 5: conversazioni e non "replies";
   descrizione dei system message; "13 match" invece di "at most 13" (i conteggi
   sono lower bound); "we did not look for" invece di "we found no data source".
+- **2026-12-12** — Hash di treatment B ricevuti da P2 (controllati sul cluster, job
+  1072714): `train.jsonl` `0d73237b…6e0f`, `manifest.json` `5518fba6…b21f`. Conteggi
+  di P2 = i miei (435,849 conversazioni, 358,241,197 token di input, 294,562,082 con
+  loss). Aggiunti alla sezione 9 del report: nessun punto aperto rimasto per P1.
 
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 

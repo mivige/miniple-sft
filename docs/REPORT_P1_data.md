@@ -496,7 +496,9 @@ on `main` on 2026-12-08. Data files are not in Git (`data/` is ignored); the com
 | `data/sft_decontam` | `train.jsonl` | `ed5e4b27b224695f6548fa55147f23a30d73ad57c11f2d0a624a5e8774aa241e` |
 | | `dev.jsonl`, `test.jsonl` | identical to `data/sft` |
 | | `manifest.json` | `3a582ba8cb7c79e8e7410968144489d8263ce3f2217cec7de31b2132c8a1a3a2` |
-| `data/sft_decontam_no_smol-contraints` | all files | in its `manifest.json` (P2) |
+| `data/sft_decontam_no_smol-contraints` | `train.jsonl` | `0d73237bff8700d7e52e5582cba3ceeaddf8c0054b23e5d0d6147c57521b6e0f` (P2, CPU job 1072714) |
+| | `dev.jsonl`, `test.jsonl` | identical to `data/sft` |
+| | `manifest.json` | `5518fba637773f496c6ce1004e01f1ccfd4d73879067c1a49e06018045afb21f` (P2) |
 
 Inputs: tokenizer `baselines/validation/tokenizer.json` `78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272`;
 P3's match file `sft/eval_sets/decontam_ngrams.json` `bb4132f3dda608edc51b83f2dc15179b1820079b5cb3ba24a82fb53bd250c4dc`;
