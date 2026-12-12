@@ -24,7 +24,7 @@ Input tokens = `len(ids) - 1` per conversation (P1's manifest counts `len(ids)`)
 | `data/sft` (control, treatment A) | 1072474 | 468,971 | 365,370,589 | 299,032,421 | 2,000 / 1,254,252 | 2,000 / 1,269,667 |
 | `data/sft_no_smol-contraints` (treatment B) | 1072476 | 435,852 (−33,119 smol-contraints, train only) | 358,243,366 | 294,564,035 | identical to `data/sft` | identical to `data/sft` |
 | `data/sft_decontam` (**final control, treatment A**): `sft/eval_decontam.py`, match file `bb4132f3…c4dc` | 1072713 | 468,488 (−483: smol-contraints 480, smol-magpie-ultra-short 2, everyday-conversations 1; train only; `train.jsonl` sha256 `ed5e4b27…241e` = P1's) | 365,235,934 | 298,951,846 | identical to `data/sft` (4 matches left, all smol-contraints) | identical to `data/sft` (1 match left) |
-| `data/sft_decontam_no_smol-contraints` (**final treatment B**) | 1072714 | 435,849 (−32,639 remaining smol-contraints) | 358,241,197 | 294,562,082 | identical to `data/sft` | identical to `data/sft` |
+| `data/sft_decontam_no_smol-contraints` (**final treatment B**) | 1072714 | 435,849 (−32,639 remaining smol-contraints; `train.jsonl` sha256 `0d73237bff8700d7e52e5582cba3ceeaddf8c0054b23e5d0d6147c57521b6e0f`, `manifest.json` sha256 `5518fba637773f496c6ce1004e01f1ccfd4d73879067c1a49e06018045afb21f`, checked 2026-12-12) | 358,241,197 | 294,562,082 | identical to `data/sft` | identical to `data/sft` |
 | `data/sft_mock` (development only) | 1072463 | 160 | 133,475 | 109,523 | 40 / 22,612 | 40 / 9,341 |
 
 ## Checks
