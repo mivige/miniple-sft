@@ -216,7 +216,7 @@ SFT columns: mean ± SD over 3 seeds.
 | IFEval: stops at `<\|assistant_end\|>` (of 509) | — | 0 | 365 ± 11 | 350 ± 20 | 364 ± 12 |
 | IFEval: hits the 1,280-token limit | 422 | 442 | 144 ± 11 | 159 ± 20 | 145 ± 12 |
 | IFEval: median reply length (tokens) | 1,280 | 1,280 | 235 ± 9 | 240 ± 42 | 185 ± 21 |
-| IFEval: replies with a line repeated ≥ 5× | 258 | 45 | 88 ± 13 | 99 ± 25 | 77 ± 14 |
+| IFEval: replies with a line repeated ≥ 5× | 258 | 45 | 88 ± 12 | 99 ± 25 | 77 ± 14 |
 | Preregistered set: stops at `<\|assistant_end\|>` (of 60) | — | 0 | 57 ± 0 | 54 ± 2 | 54 ± 2 |
 
 ### 3.4 IFEval by instruction type
@@ -577,7 +577,7 @@ Seed 1337 unless noted.
   - On `fmt-03`, the control repeats `| Fruit | Color |` across the row, A repeats strawberry rows, and B repeats
     "Fruit".
   - IFEval 321 is the same pattern: valid JSON, then `"tip": "$1.00"`, `"$2.00"`, … up to the limit.
-- *How general:* 88 ± 13 of 509 control IFEval replies have a line repeated ≥ 5 times. On the preregistered set, 3, 5
+- *How general:* 88 ± 12 of 509 control IFEval replies have a line repeated ≥ 5 times. On the preregistered set, 3, 5
   and 6 of 60 replies (control, A, B) run to the limit.
 - *Cause:* we attribute it to decoding: greedy decoding with no repetition penalty, which is frozen for the
   evaluation. We did not look for a data source.
