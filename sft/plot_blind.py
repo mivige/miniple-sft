@@ -12,6 +12,7 @@ Writes:
   prereg_overview.png     A+B+C per model, the three criteria, share of clean endings, and IFEval prompt-level strict
                           of the same checkpoints, with the score of the prompt text copied as the reply
   prereg_by_category.png  A+B+C per category and model
+  prereg_by_category_compact.pdf  the same data at single-column width for the final report (no title: the caption has it)
   prereg_per_prompt.png   every prompt: base (plain prompt) vs control, sorted within each category
 
 All SFT numbers are seed 1337, the only seed scored by hand. Error bars: standard error over prompts.
@@ -131,6 +132,38 @@ def by_category(scores: dict, out: Path) -> None:
     plt.close(fig)
 
 
+def by_category_compact(scores: dict, out: Path) -> None:
+    """by_category at single-column print size: 7pt axes, 6pt legend, title and subtitle left to the caption."""
+    pl = scores["per_label"]
+    width = 0.16
+    names = {"base_plain": "Base, plain", "base_chat": "Base, chat", "control": "Control",
+             "trtA": "A: all-token loss", "trtB": "B: no smol-contraints"}
+    ticks = {**CAT_NAMES, "brief": "Brief", "nonsense": "Nonsense"}
+    # fonttype 42 embeds TrueType fonts; matplotlib's default Type 3 is refused by some submission checks
+    with plt.rc_context({"pdf.fonttype": 42, "axes.linewidth": 0.5, "hatch.linewidth": 0.4}):
+        fig, ax = plt.subplots(figsize=(3.3, 1.7), layout="constrained")
+        fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01)
+        for j, k in enumerate(MODELS):
+            cats = pl[k]["mean_ABC_by_category"]
+            style = {**bar_style(k), "linewidth": 0.3}
+            if MODELS[k][2]:
+                style["hatch"] = "////"  # denser: these bars are only a few points wide
+            ax.bar([i + (j - 2) * width for i in range(len(CATEGORIES))], [cats[c]["mean"] for c in CATEGORIES],
+                   width, yerr=[cats[c]["se"] or 0 for c in CATEGORIES], capsize=1,
+                   error_kw={"linewidth": 0.5, "capthick": 0.5}, label=names[k], **style)
+        ax.set_xticks(range(len(CATEGORIES)), [ticks[c] for c in CATEGORIES])
+        ax.set_ylim(0, 6)
+        ax.set_yticks(range(0, 7, 2))
+        ax.set_ylabel("Mean A+B+C (0–6)", fontsize=7)
+        ax.tick_params(labelsize=7, width=0.5, length=2, pad=2)
+        ax.grid(axis="y", alpha=0.3, linewidth=0.5)
+        ax.set_axisbelow(True)
+        fig.legend(fontsize=6, loc="outside upper center", ncol=3, frameon=False, handlelength=1.4,
+                   columnspacing=1.0, handletextpad=0.4, labelspacing=0.2, borderpad=0.1)
+        fig.savefig(out, metadata={"CreationDate": None})  # no date: same data, same file
+        plt.close(fig)
+
+
 def prompt_text(p: dict, n: int = 62) -> str:
     text = " ".join([m["content"] for m in p["messages"] if m["role"] == "user"][-1].split())
     return text if len(text) <= n else text[: n - 1] + "…"
@@ -199,9 +232,11 @@ def main(argv=None) -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     overview(scores, ifeval, echo["prompt_as_reply"]["prompt_level_strict_acc"], args.out_dir / "prereg_overview.png")
     by_category(scores, args.out_dir / "prereg_by_category.png")
+    by_category_compact(scores, args.out_dir / "prereg_by_category_compact.pdf")
     per_prompt(scores, prompts, args.out_dir / "prereg_per_prompt.png")
     print("wrote", ", ".join(str(args.out_dir / n) for n in
-                             ("prereg_overview.png", "prereg_by_category.png", "prereg_per_prompt.png")))
+                             ("prereg_overview.png", "prereg_by_category.png",
+                              "prereg_by_category_compact.pdf", "prereg_per_prompt.png")))
 
 
 if __name__ == "__main__":
