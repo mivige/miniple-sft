@@ -27,9 +27,9 @@
 
 \begin{figure}[h!]
   \centering
-  \includegraphics[width=\linewidth]{prereg_by_category}
-  \caption{Blind human score A+B+C per category of the preregistered set (12 prompts each, seed 1337,
-  $\pm$ SE). SFT gains in every category; nonsense requests stay the weakest.}
+  \includegraphics[width=\linewidth]{prereg_by_category_compact}
+  \caption{Blind human scores on our preregistered set (mean A+B+C, 0--6; 12 prompts per category, three
+  scorers; SFT at seed 1337; $\pm$ SE over prompts). Base with chat template: 0 on Task, no visible bar.}
   \label{fig:category}
 \end{figure}
 
@@ -76,7 +76,7 @@ weakest category ($\approx$2 of 6; ``The first person to walk on Mars was Neil A
 
 \paragraph{Cost, limitations, next step}
 Training took 89.8 GPU-h on Quadro RTX 6000s (pilots 20.5, nine final runs 61.8, probe 6.9, checks 0.6) for 4.68B
-non-padding input tokens, with no interruptions or replays; evaluation took about 16 GPU-h on an RTX 5070; the 50B
+non-padding input tokens, without replays; evaluation took about 16 GPU-h on an RTX 5070; the 50B
 pretraining tokens are inherited. Limits: three seeds; human scores on one seed and 60 prompts by the authors
 themselves; learning rate and epochs tuned only for the control; one dataset; GPUs other than the reference RTX
 3090. Next, we would keep 0.3$\times$ and replay pretraining data~\cite{ibrahim2024continual} to reduce forgetting
