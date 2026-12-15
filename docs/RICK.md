@@ -315,6 +315,13 @@ Ogni scelta: data, decisione, motivo, con chi è stata concordata.
   1072714): `train.jsonl` `0d73237b…6e0f`, `manifest.json` `5518fba6…b21f`. Conteggi
   di P2 = i miei (435,849 conversazioni, 358,241,197 token di input, 294,562,082 con
   loss). Aggiunti alla sezione 9 del report: nessun punto aperto rimasto per P1.
+- **2026-12-15** — Revisione delle parti P1 del report finale (`report/` sul branch
+  `origin/p2/final-report`, commit `d2d09d3`): template, dati, arm B, failure case,
+  bibliografia. Numeri corretti (484,570; 2.4%; 32; 483; 468,488; 365.2M / 299.0M;
+  7.0% / 1.5%; 6,241 su 6,261; 276; 19; 82%). Correzioni proposte: i 32 scarti per
+  benchmark sono già dentro il 2.4% e 3 sono GSM8K test (non retention); "7 dev/test
+  conversations with a near-duplicate in train"; "19 with a later 'are you sure' /
+  'check again'" invece di "19 challenge an answer" (conteggio regex).
 
 ### Decontaminazione IFEval e prompt set (2026-11-28)
 
