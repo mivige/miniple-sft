@@ -11,10 +11,10 @@ one rendering function.
 \paragraph{Data}
 smol-smoltalk~\cite{smolsmoltalk} has 484,570 English conversations, filtered by the SmolLM2 authors for
 135M--360M models~\cite{allal2025smollm2}. We drop 2.4\% (over 2,048 tokens, truncated, non-English, repeated
-replies, exact duplicates), group near-duplicates with MinHash-LSH (Jaccard
+replies, exact duplicates, and 32 sharing a 13-gram~\cite{brown2020gpt3} with the benchmarks or GSM8K test),
+group near-duplicates with MinHash-LSH (Jaccard
 $\geq0.8$~\cite{broder1997resemblance,lee2022dedup}) so that each group stays in one split, and remove
-conversations sharing a 13-gram~\cite{brown2020gpt3} with the retention benchmarks (32) or, from train, with our
-evaluation sets (483). Train has 468,488 conversations (365.2M input tokens, 299.0M with loss); dev and test have
+from train 483 more that share a 13-gram with our evaluation sets. Train has 468,488 conversations (365.2M input tokens, 299.0M with loss); dev and test have
 2,000 each. An independent checker found and we fixed a clustering bug that had left 7 dev/test near-duplicates
 in train.
 
