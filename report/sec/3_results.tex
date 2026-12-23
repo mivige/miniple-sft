@@ -37,12 +37,12 @@
 SFT teaches the turn structure. With the template, the base never emits \tok{assistant\_end} and 442 of 509
 IFEval replies run to the token limit; the control ends 365. On the preregistered set the control beats the base
 on 50 of 60 prompts (sign-flip $p<10^{-4}$) and ends cleanly in 93\% of replies against 36\%
-(Tab.~\ref{tab:main}), and it gains in every category (Fig.~\ref{fig:category}; per prompt in
-Fig.~\ref{fig:perprompt}).
+(Tab.~\ref{tab:main}), and it gains in every category (Fig.~\ref{fig:category}; per-prompt scores, the
+IFEval comparison and the training curves are in the repository README).
 
 \paragraph{IFEval hides the gain}
 The control scores 19.4\% and the base 22.0\% (McNemar $p=0.17$--$0.48$ per seed), yet the prompt itself, used as
-the reply, scores 26.5\% (Fig.~\ref{fig:overview}). The base echoes the request in 401 of 509 replies, and the request alone would pass 68 of
+the reply, scores 26.5\%. The base echoes the request in 401 of 509 replies, and the request alone would pass 68 of
 its 112 passes; SFT models echo in 14--27. SFT wins where a short structured reply is needed (forbidden words
 6$\to$41\%, bullet lists 10$\to$28\%) and loses keyword checks that the echo satisfies (84$\to$20\%).
 
@@ -57,7 +57,7 @@ consistent with SFT mainly teaching formats~\cite{zhou2023lima} (one seed, post 
 \paragraph{Response-only vs all-token loss (A)}
 No difference in instruction following: IFEval $-0.3$\,pp (pooled $p=0.84$), human score 3.58 vs 3.54
 ($p=0.89$). A's test loss is higher by 0.0026 on all three seeds ($\approx6\times$ the seed SD), but its frozen
-CE is lower (3.33 vs 3.45); the gap opens only during the learning-rate decay (Fig.~\ref{fig:curves}). Prompt
+CE is lower (3.33 vs 3.45); the gap opens only during the learning-rate decay. Prompt
 loss helps mainly with long prompts and short replies~\cite{shi2024instruction,huertaenochian2024prompt}; in our
 data 82\% of input tokens are in replies, so a null result is expected.
 

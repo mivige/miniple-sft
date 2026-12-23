@@ -50,4 +50,4 @@ No full 3B corpus reconstruction, GPU training, benchmark rerun, or Colab/CUDA i
 
 No full data reconstruction, new 3B/50B GPU training, full-checkpoint validation, four-task benchmark rerun, or fresh Linux/CUDA installation was performed while assembling this revision. Data-preparation arguments and launcher behavior were checked without downloads; complete source reconstruction was not rerun. The supplied benchmark scores and curves are the completed historical runs, with their raw evidence and environment metadata. SFT, Italian training/evaluation, and proposed architecture improvements are assignment tasks, not implemented solutions.
 
-Course staff should run the documented setup and a matched baseline on the allocated course environment before grading speed claims. No hidden test set or course schedule/GPU entitlement was created. These release decisions are listed in `INSTRUCTOR.md`.
+Course staff should run the documented setup and a matched baseline on the allocated course environment before grading speed claims. No hidden test set or course schedule/GPU entitlement was created.

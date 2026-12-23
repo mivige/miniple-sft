@@ -1,6 +1,6 @@
 # Training and cost (Track E) – draft, P2
 
-Draft of the training part of the team report (`templates/REPORT.md`). The method and the commands go into
+Draft of the training part of the team report (`report/`). The method and the commands go into
 *Method* and *Reproduction*, the tables into *Results*, the cost and the caveats into *Cost and limitations*.
 Status on 2026-12-02: all training is complete (pilots, the three arms × seeds 1337/1338/1339, the full-data
 LR 0.1× probe), and P3 has evaluated every final checkpoint and the probe. Only P3's blind scoring of the
