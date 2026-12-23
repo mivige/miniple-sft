@@ -1,7 +1,6 @@
 # MiniPLE, Track E: teaching a small base model to follow instructions
 
-**Team Plasma**, Sapienza University of Rome: Riccardo Lupo (P1, chat template and data), Michele Vincenzo Gentile
-(P2, training), Francesco Moglianetti (P3, evaluation).
+**Team Plasma**, Sapienza University of Rome: Riccardo Lupo, Michele Vincenzo Gentile and Francesco Moglianetti.
 
 We fine-tuned all 146.5M parameters of a small pretrained language model into a chat assistant, and measured, with
 three seeds per arm, what supervised fine-tuning (SFT) changes, which loss mask to use, and where the measured
@@ -32,14 +31,14 @@ The base model (50B tokens; pretraining curves from the handout, full-vocabulary
 
 ## What we did
 
-| Step | Owner | What | Details |
-|---|---|---|---|
-| Chat template | P1 | 5 special tokens already in the tokenizer; loss only on the assistant reply and its end-of-turn token | [`sft/chat_template.py`](sft/chat_template.py), [`docs/REPORT_P1_data.md`](docs/REPORT_P1_data.md) §1 |
-| Data | P1 | smol-smoltalk (pinned revision), filtered, near-duplicates grouped across splits, decontaminated against the benchmarks and our evaluation sets: 468,488 train / 2,000 dev / 2,000 test conversations | [`sft/prepare_sft_data.py`](sft/prepare_sft_data.py), [`docs/REPORT_P1_data.md`](docs/REPORT_P1_data.md) |
-| Trainer | P2 | Full fine-tuning, MuonAdamW, warmup-stable-decay schedule, FP16 on Turing GPUs, auto-resume on SLURM; CPU correctness tests before any GPU run | [`sft_train.py`](sft_train.py), [`docs/SFT_TRAINER.md`](docs/SFT_TRAINER.md), [`docs/REPORT_P2_training.md`](docs/REPORT_P2_training.md) |
-| Pilots | P2 | Learning rate and epochs chosen on dev only: 0.3× the pretraining peak, 1 epoch | [`docs/SFT_LEDGER.md`](docs/SFT_LEDGER.md) |
-| Final runs | P2 | 3 arms × 3 seeds: **control** (reply-only loss), **A** (loss on all tokens), **B** (without the IFEval-style subset `smol-contraints`); plus a control at 0.1× LR as a forgetting probe | [`docs/SFT_LEDGER.md`](docs/SFT_LEDGER.md) |
-| Evaluation | P3 | Independent evaluator, IFEval subset with the official verifier, 60-prompt preregistered set scored blind by all three of us, retention benchmarks | [`sft/eval_checkpoint.py`](sft/eval_checkpoint.py), [`docs/REPORT_P3_evaluation.md`](docs/REPORT_P3_evaluation.md) |
+| Step | What | Details |
+|---|---|---|
+| Chat template | 5 special tokens already in the tokenizer; loss only on the assistant reply and its end-of-turn token | [`sft/chat_template.py`](sft/chat_template.py), [data report](docs/REPORT_P1_data.md) §1 |
+| Data | smol-smoltalk (pinned revision), filtered, near-duplicates grouped across splits, decontaminated against the benchmarks and our evaluation sets: 468,488 train / 2,000 dev / 2,000 test conversations | [`sft/prepare_sft_data.py`](sft/prepare_sft_data.py), [data report](docs/REPORT_P1_data.md) |
+| Trainer | Full fine-tuning, MuonAdamW, warmup-stable-decay schedule, FP16 on Turing GPUs, auto-resume on SLURM; CPU correctness tests before any GPU run | [`sft_train.py`](sft_train.py), [`docs/SFT_TRAINER.md`](docs/SFT_TRAINER.md), [training report](docs/REPORT_P2_training.md) |
+| Pilots | Learning rate and epochs chosen on dev only: 0.3× the pretraining peak, 1 epoch | [`docs/SFT_LEDGER.md`](docs/SFT_LEDGER.md) |
+| Final runs | 3 arms × 3 seeds: **control** (reply-only loss), **A** (loss on all tokens), **B** (without the IFEval-style subset `smol-contraints`); plus a control at 0.1× LR as a forgetting probe | [`docs/SFT_LEDGER.md`](docs/SFT_LEDGER.md) |
+| Evaluation | Independent evaluator, IFEval subset with the official verifier, 60-prompt preregistered set scored blind by all three of us, retention benchmarks | [`sft/eval_checkpoint.py`](sft/eval_checkpoint.py), [evaluation report](docs/REPORT_P3_evaluation.md) |
 
 ## Results
 
@@ -139,7 +138,7 @@ python sft/chat_generate.py --checkpoint runs/final_control/final.pt --prompt "W
 ```
 
 Exact commands, commits and SHA256 of every data file and checkpoint: [`docs/SFT_LEDGER.md`](docs/SFT_LEDGER.md),
-[`docs/REPORT_P1_data.md`](docs/REPORT_P1_data.md) §9, [`docs/REPORT_P3_evaluation.md`](docs/REPORT_P3_evaluation.md)
+[data report](docs/REPORT_P1_data.md) §9, [evaluation report](docs/REPORT_P3_evaluation.md)
 §2 and §7. Training data, checkpoints and evaluation outputs (`data/`, `runs/`) are not in Git; the commands above
 rebuild the data, and the checkpoints are identified by their SHA256.
 
@@ -148,8 +147,8 @@ rebuild the data, and the checkpoints are identified by their SHA256.
 ```text
 report/                   Final 2-page report (LaTeX, course template)
 result.json               Machine-readable summary of the main run
-sft_train.py              SFT trainer (P2)
-sft/                      Chat template, data pipeline, evaluators, blind scoring, plots (P1, P2, P3)
+sft_train.py              SFT trainer
+sft/                      Chat template, data pipeline, evaluators, blind scoring, plots
 sft/eval_sets/            Frozen IFEval subset, preregistered prompt set, rubric, decontamination n-grams
 slurm/                    SLURM job scripts (training, CPU steps, GPU checks)
 tests/                    CPU tests, including ours (test_sft_train, test_chat_template, test_eval_*, ...)
@@ -162,12 +161,12 @@ baselines/                Handout reference results, frozen validation set and t
 
 | Document | Content |
 |---|---|
-| [`docs/REPORT_P1_data.md`](docs/REPORT_P1_data.md) | Chat template, dataset choice, pipeline, decontamination, statistics, data findings |
-| [`docs/REPORT_P2_training.md`](docs/REPORT_P2_training.md) | Training setup, checks, pilots, final runs, cost |
-| [`docs/REPORT_P3_evaluation.md`](docs/REPORT_P3_evaluation.md) | Evaluation protocol, all results, failure cases |
+| [data report](docs/REPORT_P1_data.md) | Chat template, dataset choice, pipeline, decontamination, statistics, data findings |
+| [training report](docs/REPORT_P2_training.md) | Training setup, checks, pilots, final runs, cost |
+| [evaluation report](docs/REPORT_P3_evaluation.md) | Evaluation protocol, all results, failure cases |
 | [`docs/SFT_LEDGER.md`](docs/SFT_LEDGER.md) | Every run (failed ones included), GPU calendar, GPU-hours, hashes |
-| [`docs/P3_decisions.md`](docs/P3_decisions.md), [`docs/RICK.md`](docs/RICK.md) | Decision logs of P3 and P1 (the latter in Italian) |
-| [`docs/P3_blind_scoring.md`](docs/P3_blind_scoring.md) | Instructions for the blind scoring (`sft/blind_scorer.html`) |
+| [evaluation decisions](docs/P3_decisions.md), [data log](docs/RICK.md) | Decision logs of the evaluation and of the data work (the second in Italian) |
+| [blind scoring](docs/P3_blind_scoring.md) | Instructions for the blind scoring (`sft/blind_scorer.html`) |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md), [`docs/SETUP.md`](docs/SETUP.md), [`docs/BASELINE.md`](docs/BASELINE.md) | Handout: comparison rules, setup, reference model |
 
 The handout code and documents are by the course staff ([spindro/miniple-challenge](https://github.com/spindro/miniple-challenge));
