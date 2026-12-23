@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "status": "final",
+  "track": "E: instruction-tune the 50B base model",
+  "run_name": "final_control (seed 1337); same recipe also run with seeds 1338/1339, and as treatments A and B",
+  "hypothesis": "Full SFT on decontaminated smol-smoltalk with a response-only loss improves held-out assistant-token loss, IFEval and blind human scores over the base, and (ablations) neither all-token loss (A) nor removing smol-contraints (B) changes instruction following",
+  "code_revision_or_patch": "4d67ab1 (training code of all final runs); per-run commits in docs/SFT_LEDGER.md",
+  "command": "RUN_NAME=final_control DATA_DIR=data/sft_decontam SFT_ARGS=\"--lr 1.8e-4 --muon-lr 2.4e-4\" sbatch slurm/sft_train.sh",
+  "seed": 1337,
+  "starting_condition": "pretrained model weights of baselines/50b/final_l3_mix.pt; fresh optimizer, schedule and data order (no optimizer/RNG/loader state loaded)",
+  "base_checkpoint_sha256": "957249a427b31e4237063cdc70d789551da6971c3da106a27a8c623d043a7898",
+  "inherited_training_tokens": 49999872000,
+  "parameters": {
+    "unique_total_during_training": 146496016,
+    "trainable": 146496016,
+    "active_per_token": 146496016,
+    "auxiliary": 0,
+    "deployed": 146496016
+  },
+  "data": {
+    "manifest": "data/sft_decontam/manifest.json (sha256 3a582ba8cb7c79e8e7410968144489d8263ce3f2217cec7de31b2132c8a1a3a2); train.jsonl sha256 ed5e4b27b224695f6548fa55147f23a30d73ad57c11f2d0a624a5e8774aa241e",
+    "tokenizer_sha256": "78025606dd6a505cd74f4b187866bf5540ee83239131aa2f1ddefdfd2e104272",
+    "validation_sha256": "cd9b0e5cbf20e45922905d249a1dfe397d66abe886aa622d2632eaeb604e81a8",
+    "sources_and_revisions": [
+      "HuggingFaceTB/smol-smoltalk@f73fe857d519ff6ac5af2ea67c4d3834da7b8bcc (filtered, deduplicated, decontaminated by sft/prepare_sft_data.py and sft/eval_decontam.py; 468,488 train / 2,000 dev / 2,000 test conversations)"
+    ],
+    "mixture_by_token_count": "single source; sub-source shares in docs/REPORT_P1_data.md, section 5",
+    "nonpadding_token_exposures": 365235934,
+    "replayed_tokens": 0,
+    "auxiliary_prediction_events": 0,
+    "sft_unmasked_response_tokens": 298951846
+  },
+  "training": {
+    "effective_batch_tokens": ">= 65,536 non-padding input tokens per update (one conversation per row, no packing), 5,530 updates",
+    "context_length": 2048,
+    "optimizer_and_schedule": "MuonAdamW (Muon on hidden matrices, lr 2.4e-4; AdamW elsewhere, lr 1.8e-4 = 0.3x the pretraining peaks), betas (0.9, 0.95), weight decay 0, grad clip 1.0; warmup-stable-decay: 2% warmup, linear decay to 0 over the last 30%; 1 epoch",
+    "precision": "FP16 autocast with GradScaler, FP32 master weights, FP16 Newton-Schulz (Turing GPU has no BF16); SDPA attention",
+    "eval_grid_tokens": 40960000,
+    "all_attempts_gpu_hours": 89.81
+  },
+  "evaluation": {
+    "final_ce": 3.4519,
+    "target_ce": 3.0081611946225166,
+    "target_reached": "not applicable: Track E reports instruction-following metrics; frozen CE is reported as retention (base 2.7998)",
+    "preceding_evaluation": null,
+    "qualifying_evaluation": null,
+    "actual_evaluation_token_positions": [],
+    "checkpoint_sha256": "8932dd99df9252587887d8bb32774c2053dc08c8f297f70ad029f12e38202cc0",
+    "benchmark_outputs": [
+      "HellaSwag acc_norm 35.91%, PIQA acc 63.55%, ARC-Easy acc 50.55%, ARC-Challenge acc_norm 25.94% (base 39.29 / 67.74 / 58.33 / 28.07); raw files runs/eval/final_control/retention.json, frozen_ce.json"
+    ],
+    "task_specific_outputs": [
+      "test assistant-token loss 1.114229 (FP32, 1,269,667 tokens; base 1.885209)",
+      "dev assistant-token loss 1.11764 (FP16, trainer) / 1.117627 (FP32, P3's evaluator)",
+      "IFEval subset (509 prompts) prompt-level strict 20.24%, instruction-level strict 31.71% (base, chat template: 22.00% / 34.65%)",
+      "preregistered set, blind human score A+B+C 3.54 / 6 (base, plain prompt: 0.94); 93% clean endings",
+      "3-seed means for control, A and B: report/ Table 1 and docs/REPORT_P3_evaluation.md; raw files under runs/eval/"
+    ],
+    "test_set_status": "used once, final checkpoints only"
+  },
+  "timing": {
+    "definition": "sacct Elapsed of the SLURM job, 1 GPU, including evaluations and checkpoint writes",
+    "process_to_target_seconds": null,
+    "training_start_to_target_seconds": null,
+    "compile_cache_policy": "no torch.compile",
+    "segments_and_interruptions": [
+      "one segment, no interruption; 6.93 GPU-h"
+    ],
+    "preprocessing_seconds": 2659,
+    "peak_allocated_gib": null,
+    "peak_reserved_gib": 19.09
+  },
+  "environment": {
+    "gpu_model_and_uuid": "NVIDIA Quadro RTX 6000 (Turing, sm_75, 24 GB), department SLURM cluster, partition thesis",
+    "gpu_power_clock_policy": "cluster default, unchanged",
+    "driver_cuda_pytorch": "torch 2.8.0+cu128, Python 3.12 (conda env, docs/SFT_TRAINER.md)",
+    "package_versions_file": "environment.txt",
+    "cpu_ram_storage": "SLURM GPU job; data and runs on /data1 of the cluster",
+    "compile_and_thread_settings": "no torch.compile"
+  },
+  "correctness_checks": [
+    "CPU unit tests: tests/test_sft_train.py, tests/test_chat_template.py, tests/test_prepare_sft_data.py and the evaluator tests (shift and mask, padding invariance, accumulation equals one batch, exact resume, parameter inventory)",
+    "FP16 vs FP32 dev loss on the real model: 1.96600 vs 1.96575",
+    "independent evaluator (P3) reproduces the dev loss of all 10 final checkpoints within 4e-5",
+    "independent data check: 0 dev/test near-duplicates of train (sft/check_sft_data.py)"
+  ],
+  "limitations": [
+    "3 seeds per arm; human scores on seed 1337 only, 60 prompts, scored by the authors",
+    "learning rate and epochs tuned once on the control recipe (pre-decontamination data) and reused for A and B",
+    "one dataset; GPUs differ from the reference RTX 3090",
+    "SFT costs retention: benchmark mean 48.4 -> 44.0, frozen CE 2.80 -> 3.45"
+  ]
+}

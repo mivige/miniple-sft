@@ -1,0 +1,56 @@
+\section{Evaluated Approaches}
+\label{sec:approaches}
+
+\paragraph{Template}
+Turns are delimited by five special tokens already in the frozen tokenizer: \tok{bos}, then start and end tokens
+for each user and assistant turn. The loss mask covers assistant content and the
+closing \tok{assistant\_end}, so the model learns to stop; a system message is merged into the first user turn,
+as in nanochat~\cite{nanochat}, where our tokenizer comes from. Training, held-out loss and generation share
+one rendering function.
+
+\paragraph{Data}
+smol-smoltalk~\cite{smolsmoltalk} has 484,570 English conversations, filtered by the SmolLM2 authors for
+135M--360M models~\cite{allal2025smollm2}. We drop 2.4\% (over 2,048 tokens, truncated, non-English, repeated
+replies, exact duplicates, and 32 sharing a 13-gram~\cite{brown2020gpt3} with the benchmarks or GSM8K test),
+group near-duplicates with MinHash-LSH (Jaccard
+$\geq0.8$~\cite{broder1997resemblance,lee2022dedup}) so that each group stays in one split, and remove
+from train 483 more that share a 13-gram with our evaluation sets. Train has 468,488 conversations (365.2M input tokens, 299.0M with loss); dev and test have
+2,000 each. An independent checker found and we fixed a clustering bug that had left 7 dev/test near-duplicates
+in train.
+
+\paragraph{Trainer}
+We fine-tune all parameters from the model weights with a fresh optimizer: Muon~\cite{jordan2024muon} on hidden
+matrices and AdamW~\cite{loshchilov2019adamw} elsewhere, as in pretraining, with a warmup-stable-decay
+schedule~\cite{hu2024minicpm,hagele2024scaling} (2\% warmup, linear decay to 0 over the last 30\%). Each update
+has $\geq$65,536 input tokens, one conversation per row, and the loss is normalized by the number of supervised
+tokens of the whole update. The chat-token rows start at the mean of the ordinary rows plus noise. Our Quadro
+RTX 6000 GPUs (Turing) lack BF16, so we train in FP16 with loss scaling~\cite{micikevicius2018mixed} (dev loss
+1.96600 vs 1.96575 in FP32). CPU tests check shift and mask, padding invariance, accumulation against one large
+batch and exact resume; an independent evaluator reproduces the dev loss of all final checkpoints within
+$4\cdot10^{-5}$.
+
+\paragraph{Pilots}
+On 150k conversations (dev only), learning rates of 0.03/0.1/0.3/0.6/1$\times$ the pretraining peak gave dev
+loss 1.346/1.254/1.211/1.224/1.258, a minimum inside the grid. A second epoch on 100k conversations helped
+(1.247$\to$1.211) but no more than fresh data with fewer tokens (150k$\times$1: 1.211). Final runs therefore use
+one epoch of the full train set at 0.3$\times$. What we did not see then: forgetting rises at every step of the
+grid (frozen CE 2.95$\to$3.72), which dev loss hides.
+
+\paragraph{Arms}
+\emph{Control}: the recipe above. \emph{A}: loss on all non-padding tokens (dev metric still assistant-only).
+\emph{B}: the control without \smolc, which removes 7.0\% of the conversations but only 1.5\% of the loss tokens.
+Seeds 1337--1339 each, plus a control at 0.1$\times$ as a forgetting probe.
+
+\paragraph{Evaluation}
+The base is run with a plain-text prompt and with the template; decoding is greedy. Metrics:
+\begin{enumerate*}[label=(\arabic*)]
+  \item held-out assistant-token loss;
+  \item a frozen 509-prompt IFEval subset~\cite{zhou2023ifeval} (31 non-English and 1 infeasible prompt
+    dropped) with the official verifier of lm-evaluation-harness~\cite{biderman2024lessons} (\texttt{d6de816})
+    and per-seed McNemar tests~\cite{mcnemar1947};
+  \item a 60-prompt preregistered set in five categories, frozen with its rubric (A instruction, B correctness,
+    C fluency, 0--2; D clean ending, 0/1) before any output and scored blind by all three authors; weighted
+    $\kappa$~\cite{cohen1968kappa} is 0.67--0.87 and the 86 two-point disagreements were discussed;
+  \item retention: zero-shot HellaSwag, PIQA, ARC-E,
+    ARC-C~\cite{zellers2019hellaswag,bisk2020piqa,clark2018arc} and CE on the frozen validation set.
+\end{enumerate*}

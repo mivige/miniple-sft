@@ -1,6 +1,6 @@
 # Data and template (Track E) – draft, P1
 
-Draft of the data and template part of the team report (`templates/REPORT.md`). The template and the data pipeline
+Draft of the data and template part of the team report (`report/`). The template and the data pipeline
 go into *Method*, the commands and hashes into *Reproduction*, the statistics into *Results*, and the caveats into
 *Cost and limitations*. Status on 2026-12-12: the template and all data used by the final runs are complete, and the
 failure cases were selected with P3 (`docs/REPORT_P3_evaluation.md`, section 5).

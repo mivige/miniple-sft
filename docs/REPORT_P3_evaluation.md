@@ -1,6 +1,6 @@
 # Evaluation and results (Track E) – draft, P3
 
-Draft of the evaluation part of the team report (`templates/REPORT.md`): the protocol goes into
+Draft of the evaluation part of the team report (`report/`): the protocol goes into
 *Method* and *Reproduction*, the tables into *Results*, the analysis into *Interpretation* and
 *Cost and limitations*. Status on 2026-12-12:
 - the protocol is frozen;

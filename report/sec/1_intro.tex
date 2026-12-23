@@ -1,0 +1,16 @@
+\section{Introduction}
+\label{sec:intro}
+
+Track E asks whether supervised fine-tuning (SFT) can make the supplied MiniPLE base model follow instructions
+reliably~\cite{miniple}. The base is a 146,496,016-parameter decoder pretrained on 50B tokens of
+Ultra-FineWeb~\cite{wang2025ultrafineweb}; it has never seen a chat format, and the embeddings of its chat
+tokens were never trained. We built the pipeline (template and data, trainer, evaluator) and asked:
+\begin{enumerate*}[label=(\roman*)]
+  \item how much SFT improves the base under a fixed protocol;
+  \item whether the loss should cover only the assistant tokens or all
+    tokens~\cite{shi2024instruction,huertaenochian2024prompt};
+  \item how much of the measured instruction following comes from one source, \smolc, whose instructions mimic
+    IFEval~\cite{allal2025smollm2}.
+\end{enumerate*}
+Decisions use a dev split; the test split is used once. SFT numbers are mean $\pm$ SD over three seeds unless
+noted.

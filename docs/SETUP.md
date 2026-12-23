@@ -13,7 +13,7 @@ python3 scripts/check_starter.py
 python3 scripts/verify_artifacts.py --checkpoints none
 ```
 
-This standard-library check validates syntax and 3B defaults and exercises the launcher with inert stand-ins. It neither downloads data nor starts training. Read `AGENTS.md`, [the track briefs](TRACKS.md), and [the protocol](PROTOCOL.md).
+This standard-library check validates syntax and 3B defaults and exercises the launcher with inert stand-ins. It neither downloads data nor starts training. Read [the protocol](PROTOCOL.md).
 
 **No pretrained checkpoint is needed for the default scratch run.** Each optional reference checkpoint is about 1.4 GB; obtain only the one needed for reference evaluation or adaptation. Allow roughly 6 GB for the prepared default training corpus, additional space for dataset/download caches and the environment, and several roughly 1.4 GB output checkpoints per experiment. The frozen validation/tokenizer reference is included in the source checkout. **Training data is not included:** students download and tokenize it with the supplied preparation code.
 
