@@ -216,7 +216,7 @@ SFT columns: mean ± SD over 3 seeds.
 | IFEval: stops at `<\|assistant_end\|>` (of 509) | — | 0 | 365 ± 11 | 350 ± 20 | 364 ± 12 |
 | IFEval: hits the 1,280-token limit | 422 | 442 | 144 ± 11 | 159 ± 20 | 145 ± 12 |
 | IFEval: median reply length (tokens) | 1,280 | 1,280 | 235 ± 9 | 240 ± 42 | 185 ± 21 |
-| IFEval: replies with a line repeated ≥ 5× | 258 | 45 | 88 ± 13 | 99 ± 25 | 77 ± 14 |
+| IFEval: replies with a line repeated ≥ 5× | 258 | 45 | 88 ± 12 | 99 ± 25 | 77 ± 14 |
 | Preregistered set: stops at `<\|assistant_end\|>` (of 60) | — | 0 | 57 ± 0 | 54 ± 2 | 54 ± 2 |
 
 ### 3.4 IFEval by instruction type
@@ -419,9 +419,14 @@ Three seeds per arm. Differences are called consistent only when they have the s
   - The drop is concentrated on the format constraints that the subset teaches with IFEval's own
     instruction templates: titles in `<<…>>`, fixed answer options, placeholders.
   - So nearly all of the measured IFEval ability comes from that subset.
-  - The drop does not appear on our own preregistered set (3.8), which does not use IFEval's templates. There B scores
-    like the control: A+B+C 3.56 against 3.54. So what B loses looks like IFEval's specific formats rather than
-    instruction following in general. That set is one seed and 60 prompts, so this is a hypothesis, not a result.
+  - On our own preregistered set (3.8), B scores like the control overall: A+B+C 3.56 against 3.54. Most of that set
+    does not test IFEval's kind of constraint, but 8 of its 12 format prompts do: JSON, lowercase, bullets, `<<title>>`,
+    end phrase, no commas, keyword frequency, quotation marks. Splitting the set this way (post hoc, seed 1337):
+    - on those 8 prompts, B scores 2.79 against 3.83 for the control (permutation p = 0.22);
+    - on the other 52, B scores 3.68 against 3.50 (p = 0.51).
+
+    So what B loses looks like IFEval's specific formats rather than instruction following in general. Neither
+    difference is significant, so this is a hypothesis, not a result.
   - This is not contamination in the strict sense: the IFEval tasks were removed from train
     (`sft/eval_decontam.py`). It does mean that the shared templates make IFEval partly an in-distribution
     test for models trained on `smol-contraints`.
@@ -444,7 +449,7 @@ Three seeds per arm. Differences are called consistent only when they have the s
 
   On IFEval, the control does not beat the base: 19.4 ± 0.8% against 22.0%, McNemar p = 0.17–0.48 on the three seeds.
   - **Where SFT wins:** constraints that need a short, structured reply, for example forbidden words
-    6% → 37% and bullet lists 10% → 29%.
+    6% → 41% and bullet lists 10% → 28% (mean of 3 seeds, 3.4).
   - **Where SFT loses:** checks that the request text itself satisfies, for example `keywords:existence`
     84% → 20%. The base passes 28 of its 31 keyword checks with a reply that echoes the request (3.7).
   - **Consequence:** most of the base's IFEval score comes from copying the prompt.
@@ -572,7 +577,7 @@ Seed 1337 unless noted.
   - On `fmt-03`, the control repeats `| Fruit | Color |` across the row, A repeats strawberry rows, and B repeats
     "Fruit".
   - IFEval 321 is the same pattern: valid JSON, then `"tip": "$1.00"`, `"$2.00"`, … up to the limit.
-- *How general:* 88 ± 13 of 509 control IFEval replies have a line repeated ≥ 5 times. On the preregistered set, 3, 5
+- *How general:* 88 ± 12 of 509 control IFEval replies have a line repeated ≥ 5 times. On the preregistered set, 3, 5
   and 6 of 60 replies (control, A, B) run to the limit.
 - *Cause:* we attribute it to decoding: greedy decoding with no repetition penalty, which is frozen for the
   evaluation. We did not look for a data source.

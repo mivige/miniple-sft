@@ -332,7 +332,7 @@ Command, per seed: `sft/eval_checkpoint.py --split dev`, all steps, then `--spli
 | IFEval instruction-level loose | 33.67 ± 0.27% | 34.02 ± 2.57% | 21.57 ± 0.90% | 31.84% |
 | IFEval: stops at `<\|assistant_end\|>` (of 509) | 365 ± 11 | 350 ± 20 | 364 ± 12 | 375 |
 | IFEval: median reply (tokens) | 235 ± 9 | 240 ± 42 | 185 ± 21 | 178 |
-| IFEval: replies with a line repeated ≥ 5× | 88 ± 13 | 99 ± 25 | 77 ± 14 | 81 |
+| IFEval: replies with a line repeated ≥ 5× | 88 ± 12 | 99 ± 25 | 77 ± 14 | 81 |
 | Prompt set: stops at `<\|assistant_end\|>` (of 60) | 57 ± 0 | 54 ± 2 | 54 ± 2 | 56 |
 | HellaSwag `acc_norm` | 35.77 ± 0.12% | 36.77 ± 0.19% | 35.62 ± 0.15% | 37.97% |
 | PIQA `acc` | 63.60 ± 0.41% | 63.22 ± 0.41% | 63.57 ± 0.52% | 66.00% |
@@ -645,8 +645,22 @@ All matches are listed in `runs/eval/failure_candidates.md`.
 Reading:
 - The human scores separate SFT from the base clearly. IFEval does not, because of the echo (3.7).
 - They do not separate the arms.
-- B's IFEval drop does not show here. This is a hypothesis (IFEval-specific formats), not a result: one seed,
-  60 prompts.
+- B's IFEval drop does not show in the overall score. This is a hypothesis (IFEval-specific formats), not a result:
+  one seed, 60 prompts.
+
+**Correction (2026-12-13).** The report said that the preregistered set "does not use IFEval's templates". That was
+wrong: 8 of the 12 format prompts ask for a constraint type that IFEval also verifies, and `fmt-06` asks for
+`<<title>>` itself. The 8 are `fmt-02`, `04`, `05`, `06`, `08`, `09`, `10` and `12`. The split was made after seeing the
+scores (A+B+C, seed 1337, sign-flip permutation test with 20,000 permutations):
+
+| Prompts | Control | A | B | B − control, p |
+|---|---:|---:|---:|---|
+| 8 with an IFEval constraint type | 3.83 | 3.75 | 2.79 | −1.04, 0.22 |
+| other 52 | 3.50 | 3.55 | 3.68 | +0.18, 0.51 |
+
+The hypothesis stands, but for a different reason: the overlap with IFEval is small, not zero. Report section 4 is
+corrected. It also quoted seed-1337 values for forbidden words and bullet lists (37%, 29%); they are now the 3-seed
+means of table 3.4 (41%, 28%).
 
 ### Failure cases selected with P1 (2026-12-12)
 
